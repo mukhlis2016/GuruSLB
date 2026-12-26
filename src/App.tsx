@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   BookOpen,
+  CalendarCheck,
   ClipboardCheck,
   FileSpreadsheet,
   FileText,
   Home,
+  LineChart,
   LogOut,
   Menu,
   MessageSquareHeart,
@@ -16,9 +18,11 @@ import {
 } from 'lucide-react';
 import { AdminAccessModule } from './components/AdminAccessModule';
 import { AssessmentReflectionModule } from './components/AssessmentReflectionModule';
+import { AttendanceModule } from './components/AttendanceModule';
 import { AuthGate, AuthGateStatus } from './components/AuthGate';
 import { CpTpModule } from './components/CpTpModule';
 import { DashboardHome, NavSection } from './components/DashboardHome';
+import { DevelopmentReportPlaceholder } from './components/DevelopmentReportPlaceholder';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelpDeskFloat } from './components/HelpDeskFloat';
 import { PemetaanCpTpAtpModule } from './components/PemetaanCpTpAtpModule';
@@ -32,6 +36,7 @@ import {
   FirestoreCursor,
   getTeacherAccessByEmail,
   listAssessmentRecordsPage,
+  listAttendanceRecordsPage,
   listCpTpAtpMappingsPage,
   listPendingTeacherCandidates,
   listRppDocsPage,
@@ -44,6 +49,7 @@ import {
 } from './services/slbFirestore';
 import {
   AssessmentRecord,
+  AttendanceRecord,
   CpTpAtpMappingDoc,
   RppDocument,
   Student,
@@ -94,6 +100,14 @@ function MainApp() {
   const [recordsCursor, setRecordsCursor] = useState<FirestoreCursor>(null);
   const [recordsHasMore, setRecordsHasMore] = useState(false);
   const [loadingMoreRecords, setLoadingMoreRecords] = useState(false);
+
+  // Lazy-loaded Attendance Records (Daftar Hadir Murid)
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [attendanceCursor, setAttendanceCursor] = useState<FirestoreCursor>(null);
+  const [attendanceHasMore, setAttendanceHasMore] = useState(false);
+  const [attendanceLoadedOnce, setAttendanceLoadedOnce] = useState(false);
+  const [loadingInitialAttendance, setLoadingInitialAttendance] = useState(false);
+  const [loadingMoreAttendance, setLoadingMoreAttendance] = useState(false);
 
   // Admin Teacher Access (lazy-loaded paginated list + lightweight pending queue)
   const [pendingCandidates, setPendingCandidates] = useState<TeacherAccess[]>([]);
@@ -302,6 +316,48 @@ function MainApp() {
     }
   }, [user, effectiveViewAll, recordsHasMore, loadingMoreRecords, recordsCursor]);
 
+  const refreshAttendanceRecords = useCallback(
+    async (uidOverride?: string, viewAllOverride?: boolean) => {
+      const targetUid = uidOverride ?? user?.uid;
+      if (!targetUid) return;
+      const targetViewAll = viewAllOverride ?? effectiveViewAll;
+      setLoadingInitialAttendance(true);
+      try {
+        const res = await listAttendanceRecordsPage(targetUid, targetViewAll, null, 35);
+        setAttendanceRecords(res.items);
+        setAttendanceCursor(res.lastDoc);
+        setAttendanceHasMore(res.hasMore);
+        setAttendanceLoadedOnce(true);
+      } catch (err) {
+        console.error('Error loading attendance records:', err);
+      } finally {
+        setLoadingInitialAttendance(false);
+      }
+    },
+    [user, effectiveViewAll]
+  );
+
+  const handleLoadMoreAttendance = useCallback(async () => {
+    if (!user || !attendanceHasMore || loadingMoreAttendance || !attendanceCursor) return;
+    setLoadingMoreAttendance(true);
+    try {
+      const next = await listAttendanceRecordsPage(
+        user.uid,
+        effectiveViewAll,
+        attendanceCursor,
+        35
+      );
+      setAttendanceRecords((prev) => {
+        const ids = new Set(prev.map((x) => x.id));
+        return [...prev, ...next.items.filter((x) => !ids.has(x.id))];
+      });
+      setAttendanceCursor(next.lastDoc);
+      setAttendanceHasMore(next.hasMore);
+    } finally {
+      setLoadingMoreAttendance(false);
+    }
+  }, [user, effectiveViewAll, attendanceHasMore, loadingMoreAttendance, attendanceCursor]);
+
   const verifyUserAccess = useCallback(
     async (firebaseUser: User | null) => {
       if (!firebaseUser) {
@@ -312,6 +368,10 @@ function MainApp() {
         setPendingCandidates([]);
         setTeacherAccessList([]);
         setTeachersLoadedOnce(false);
+        setAttendanceRecords([]);
+        setAttendanceCursor(null);
+        setAttendanceHasMore(false);
+        setAttendanceLoadedOnce(false);
         setGateStatus('signed_out');
         setAccessDeniedReason(null);
         setAuthLoading(false);
@@ -409,10 +469,35 @@ function MainApp() {
     refreshAdminTeacherAccess,
   ]);
 
+  // Lazy-load paginated attendanceRecords ONLY when user opens Daftar Hadir Murid tab
+  useEffect(() => {
+    if (
+      user &&
+      gateStatus === 'authorized' &&
+      activeSection === 'daftar-hadir' &&
+      !attendanceLoadedOnce &&
+      !loadingInitialAttendance
+    ) {
+      refreshAttendanceRecords(user.uid, effectiveViewAll);
+    }
+  }, [
+    user,
+    gateStatus,
+    activeSection,
+    attendanceLoadedOnce,
+    loadingInitialAttendance,
+    effectiveViewAll,
+    refreshAttendanceRecords,
+  ]);
+
   const handleToggleAdminScope = async (nextScope: 'mine' | 'all') => {
     if (!user || !isAdmin || nextScope === adminScope) return;
     setAdminScope(nextScope);
-    await loadDomainData(user.uid, nextScope === 'all');
+    const nextViewAll = nextScope === 'all';
+    await loadDomainData(user.uid, nextViewAll);
+    if (attendanceLoadedOnce) {
+      await refreshAttendanceRecords(user.uid, nextViewAll);
+    }
   };
 
   const handleVerifyAccessCode = useCallback(
@@ -485,11 +570,17 @@ function MainApp() {
   }[] = [
     { id: 'beranda', label: 'Beranda', icon: Home },
     { id: 'murid', label: 'Asesmen Fungsional', icon: Users },
+    { id: 'daftar-hadir', label: 'Daftar Hadir Murid', icon: CalendarCheck },
     { id: 'cp-tp', label: 'CP 2025 & Rumus TP', icon: BookOpen },
     { id: 'pemetaan-atp', label: 'Pemetaan CP, TP & ATP', icon: FileSpreadsheet },
     { id: 'rpp', label: 'Perencanaan Pembelajaran', icon: FileText },
     { id: 'asesmen', label: 'Asesmen Formatif–Sumatif', icon: ClipboardCheck },
     { id: 'refleksi', label: 'Lembar Refleksi', icon: MessageSquareHeart },
+    {
+      id: 'laporan-perkembangan',
+      label: 'Laporan Asesmen Perkembangan',
+      icon: LineChart,
+    },
     { id: 'profil', label: 'Profil Guru', icon: UserCircle2 },
     { id: 'admin', label: 'Akses Guru (Admin)', icon: ShieldCheck, adminOnly: true },
   ];
@@ -588,7 +679,7 @@ function MainApp() {
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate flex-1 text-left">{item.label}</span>
+                  <span className="flex-1 text-left leading-snug">{item.label}</span>
                   {showPendingCount && (
                     <span
                       className={`text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
@@ -763,6 +854,26 @@ function MainApp() {
                   initialSubTab={activeSection === 'refleksi' ? 'refleksi' : 'asesmen'}
                   onRefresh={handleRefreshWorkspace}
                 />
+              )}
+
+              {activeSection === 'daftar-hadir' && (
+                <AttendanceModule
+                  uid={user.uid}
+                  teacherName={teacherDisplayName}
+                  teacherProfile={teacherProfile}
+                  students={students}
+                  records={attendanceRecords}
+                  loadingInitial={loadingInitialAttendance}
+                  hasMore={attendanceHasMore}
+                  loadingMore={loadingMoreAttendance}
+                  onLoadMore={handleLoadMoreAttendance}
+                  onRefresh={() => refreshAttendanceRecords(user.uid, effectiveViewAll)}
+                  onNavigateToStudents={() => setActiveSection('murid')}
+                />
+              )}
+
+              {activeSection === 'laporan-perkembangan' && (
+                <DevelopmentReportPlaceholder onNavigate={setActiveSection} />
               )}
 
               {activeSection === 'profil' && (

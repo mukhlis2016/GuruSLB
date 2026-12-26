@@ -52,6 +52,7 @@ export interface CpTpAtpRow {
   id: string;
   urutanAtp: number;
   kodeAtp: string;
+  kelasTahap?: string;
   elemen: string;
   cpKode: string;
   cpTeks: string;
@@ -59,9 +60,11 @@ export interface CpTpAtpRow {
   kompetensi: string;
   lingkupMateri: string;
   rumusanTp: string;
+  alurAtp?: string;
   alokasiJp: number;
   semester: '1' | '2';
   dimensiProfilLulusan: string[];
+  rencanaPpi?: string;
   akomodasiPdbk: string;
   rencanaAsesmen: string;
 }
@@ -448,3 +451,39 @@ export interface AssessmentRecord {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export type AttendanceStatus = 'H' | 'S' | 'I' | 'A';
+
+export interface AttendanceEntry {
+  studentId: string;
+  studentName: string;
+  nisn: string;
+  kelas: string;
+  jenjang: JenjangSLB;
+  hambatanUtama: string;
+  status: AttendanceStatus;
+  catatan: string;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  ownerId: string;
+  tanggal: string;
+  bulan: string;
+  kelasRombel: string;
+  jenjang: JenjangSLB | 'Lintas Jenjang';
+  namaGuru: string;
+  satuanPendidikan: string;
+  catatanHarian: string;
+  entries: AttendanceEntry[];
+  ringkasan: {
+    hadir: number;
+    sakit: number;
+    izin: number;
+    alpha: number;
+    total: number;
+  };
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+

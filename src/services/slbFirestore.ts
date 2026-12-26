@@ -24,6 +24,7 @@ import {
 } from '../firebase';
 import {
   AssessmentRecord,
+  AttendanceRecord,
   CpTpAtpMappingDoc,
   RppDocument,
   Student,
@@ -831,3 +832,138 @@ export async function deleteCpTpAtpMapping(mappingId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// ==================== DAFTAR HADIR MURID (ATTENDANCE RECORDS) ====================
+function sanitizeAttendanceEntries(entries: AttendanceRecord['entries']) {
+  return entries.slice(0, 60).map((e) => ({
+    studentId: String(e.studentId || '').slice(0, 128),
+    studentName: String(e.studentName || '').trim().slice(0, 120),
+    nisn: String(e.nisn || '').trim().slice(0, 30),
+    kelas: String(e.kelas || '').trim().slice(0, 20),
+    jenjang: e.jenjang,
+    hambatanUtama: String(e.hambatanUtama || '').trim().slice(0, 80),
+    status: (['H', 'S', 'I', 'A'].includes(e.status) ? e.status : 'H') as 'H' | 'S' | 'I' | 'A',
+    catatan: String(e.catatan || '').trim().slice(0, 200),
+  }));
+}
+
+function computeAttendanceSummary(entries: AttendanceRecord['entries']) {
+  let hadir = 0;
+  let sakit = 0;
+  let izin = 0;
+  let alpha = 0;
+  for (const e of entries) {
+    if (e.status === 'H') hadir += 1;
+    else if (e.status === 'S') sakit += 1;
+    else if (e.status === 'I') izin += 1;
+    else if (e.status === 'A') alpha += 1;
+  }
+  return {
+    hadir,
+    sakit,
+    izin,
+    alpha,
+    total: entries.length,
+  };
+}
+
+export async function listAttendanceRecordsPage(
+  uid: string,
+  viewAllForAdmin: boolean,
+  cursor: FirestoreCursor = null,
+  pageSize: number = 35
+): Promise<PaginatedResult<AttendanceRecord>> {
+  const path = 'attendanceRecords';
+  try {
+    const constraints = viewAllForAdmin
+      ? cursor
+        ? [startAfter(cursor), limit(pageSize + 1)]
+        : [limit(pageSize + 1)]
+      : cursor
+      ? [where('ownerId', '==', uid), startAfter(cursor), limit(pageSize + 1)]
+      : [where('ownerId', '==', uid), limit(pageSize + 1)];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<AttendanceRecord, 'id'>),
+    }));
+    return {
+      items,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createAttendanceRecord(
+  uid: string,
+  payload: Omit<AttendanceRecord, 'id' | 'ownerId' | 'bulan' | 'ringkasan' | 'createdAt' | 'updatedAt'>
+): Promise<AttendanceRecord> {
+  const id = makeDocId('att');
+  const path = `attendanceRecords/${id}`;
+  try {
+    const safeTanggal = payload.tanggal.trim().slice(0, 10);
+    const safeBulan = safeTanggal.slice(0, 7);
+    const safeEntries = sanitizeAttendanceEntries(payload.entries);
+    const ringkasan = computeAttendanceSummary(safeEntries);
+    const data = {
+      ownerId: uid,
+      tanggal: safeTanggal,
+      bulan: safeBulan,
+      kelasRombel: (payload.kelasRombel || 'Semua Kelas').trim().slice(0, 80),
+      jenjang: payload.jenjang || 'Lintas Jenjang',
+      namaGuru: (payload.namaGuru || 'Guru SLB').trim().slice(0, 120),
+      satuanPendidikan: (payload.satuanPendidikan || '').trim().slice(0, 160),
+      catatanHarian: (payload.catatanHarian || '').trim().slice(0, 1000),
+      entries: safeEntries,
+      ringkasan,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'attendanceRecords', id), data);
+    return { id, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAttendanceRecord(
+  recordId: string,
+  patch: Omit<AttendanceRecord, 'id' | 'ownerId' | 'bulan' | 'ringkasan' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const path = `attendanceRecords/${recordId}`;
+  try {
+    const safeTanggal = patch.tanggal.trim().slice(0, 10);
+    const safeBulan = safeTanggal.slice(0, 7);
+    const safeEntries = sanitizeAttendanceEntries(patch.entries);
+    const ringkasan = computeAttendanceSummary(safeEntries);
+    await updateDoc(doc(db, 'attendanceRecords', recordId), {
+      tanggal: safeTanggal,
+      bulan: safeBulan,
+      kelasRombel: (patch.kelasRombel || 'Semua Kelas').trim().slice(0, 80),
+      jenjang: patch.jenjang || 'Lintas Jenjang',
+      namaGuru: (patch.namaGuru || 'Guru SLB').trim().slice(0, 120),
+      satuanPendidikan: (patch.satuanPendidikan || '').trim().slice(0, 160),
+      catatanHarian: (patch.catatanHarian || '').trim().slice(0, 1000),
+      entries: safeEntries,
+      ringkasan,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAttendanceRecord(recordId: string): Promise<void> {
+  const path = `attendanceRecords/${recordId}`;
+  try {
+    await deleteDoc(doc(db, 'attendanceRecords', recordId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

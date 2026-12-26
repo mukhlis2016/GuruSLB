@@ -77,11 +77,34 @@ function formatTodayId(): string {
   return `${now.getDate()} ${bulan[now.getMonth()]} ${now.getFullYear()}`;
 }
 
+function defaultKelasForFase(fase: FaseDiksus, order: number): string {
+  switch (fase) {
+    case 'Fondasi':
+      return order <= 2 ? 'TKLB A' : 'TKLB B';
+    case 'A':
+      return order <= 3 ? 'Kelas I' : 'Kelas II';
+    case 'B':
+      return order <= 3 ? 'Kelas III' : 'Kelas IV';
+    case 'C':
+      return order <= 3 ? 'Kelas V' : 'Kelas VI';
+    case 'D':
+      return order <= 2 ? 'Kelas VII' : order <= 4 ? 'Kelas VIII' : 'Kelas IX';
+    case 'E':
+      return 'Kelas X';
+    case 'F':
+      return order <= 3 ? 'Kelas XI' : 'Kelas XII';
+    default:
+      return 'Tahap 1';
+  }
+}
+
 function createEmptyRow(fase: FaseDiksus, order: number, semester: '1' | '2' = '1'): CpTpAtpRow {
+  const kelasTahap = defaultKelasForFase(fase, order);
   return {
     id: `row_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     urutanAtp: order,
     kodeAtp: `ATP-${fase}.${order}`,
+    kelasTahap,
     elemen: '',
     cpKode: '',
     cpTeks: '',
@@ -89,9 +112,12 @@ function createEmptyRow(fase: FaseDiksus, order: number, semester: '1' | '2' = '
     kompetensi: '',
     lingkupMateri: '',
     rumusanTp: '',
+    alurAtp: '',
     alokasiJp: 4,
     semester,
     dimensiProfilLulusan: ['Kemandirian'],
+    rencanaPpi:
+      'Modifikasi instruksi bertahap, media benda nyata/gambar konkret, bimbingan prompting (Bf–Bv–D–P), dan observasi formatif skala PPI.',
     akomodasiPdbk: 'Benda nyata, kartu gambar konkret, instruksi singkat bertahap.',
     rencanaAsesmen: 'Observasi formatif & unjuk kerja rubrik KKTP.',
   };
@@ -148,6 +174,15 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
   const [selectedCpCodes, setSelectedCpCodes] = useState<string[]>([]);
   const [catatanAi, setCatatanAi] = useState('');
   const [rows, setRows] = useState<CpTpAtpRow[]>([]);
+
+  // Signature / Pengesahan fields (editable before Word A4 Landscape export)
+  const [sigKota, setSigKota] = useState(teacherProfile?.kotaSekolah || '');
+  const [sigTanggal, setSigTanggal] = useState(() => formatTodayId());
+  const [sigNamaKepsek, setSigNamaKepsek] = useState(teacherProfile?.namaKepalaSekolah || '');
+  const [sigNipKepsek, setSigNipKepsek] = useState(teacherProfile?.nipKepalaSekolah || '');
+  const [sigJabatanGuru, setSigJabatanGuru] = useState(
+    teacherProfile?.jabatan || 'Guru SLB / Pendidik'
+  );
 
   // UX states
   const [generating, setGenerating] = useState(false);
@@ -231,6 +266,13 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
         ...r,
         id: r.id || `row_${idx}_${Date.now()}`,
         urutanAtp: idx + 1,
+        kelasTahap: r.kelasTahap || defaultKelasForFase(r.faseCp || docItem.faseUtama, idx + 1),
+        alurAtp: r.alurAtp || `${idx + 1}. ${r.rumusanTp || ''}`,
+        rencanaPpi:
+          r.rencanaPpi ||
+          [r.akomodasiPdbk, r.rencanaAsesmen ? `Asesmen: ${r.rencanaAsesmen}` : '']
+            .filter(Boolean)
+            .join(' '),
       }))
     );
     setSelectedCpCodes([]);
@@ -279,20 +321,26 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
     setRows((prev) => {
       const appended: CpTpAtpRow[] = selectedCpEntries.map((cp, idx) => {
         const order = prev.length + idx + 1;
+        const kelasTahap = defaultKelasForFase(cp.fase, order);
+        const tp = `Mengenali dan mempraktikkan kompetensi dasar pada elemen ${cp.elemen} melalui benda nyata dan bimbingan bertahap.`;
         return {
           id: `row_${Date.now()}_${order}`,
           urutanAtp: order,
           kodeAtp: `ATP-${cp.fase}.${order}`,
+          kelasTahap,
           elemen: cp.elemen,
           cpKode: cp.kode,
           cpTeks: cp.teksCp,
           faseCp: cp.fase,
           kompetensi: 'Mengenali dan mempraktikkan',
           lingkupMateri: `${cp.elemen} (${cp.mataPelajaran})`,
-          rumusanTp: `Melalui media benda nyata dan bimbingan bertahap, murid mampu mencapai kompetensi dasar pada elemen ${cp.elemen}.`,
+          rumusanTp: tp,
+          alurAtp: `${kelasTahap} · Urutan ${order}: ${tp}`,
           alokasiJp: 4,
           semester: defaultSem,
           dimensiProfilLulusan: ['Kemandirian', 'Komunikasi'],
+          rencanaPpi:
+            'Instruksi singkat bertahap, foto benda nyata berlatar bersih, opsi respon lisan/isyarat/menunjuk, serta observasi formatif skala PPI & rubrik KKTP.',
           akomodasiPdbk:
             'Instruksi singkat bertahap, foto benda nyata berlatar bersih, dan opsi respon sesuai hambatan murid.',
           rencanaAsesmen: 'Observasi formatif skala PPI & unjuk kerja rubrik KKTP.',
@@ -363,10 +411,18 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
     setRows((prev) => {
       const imported: CpTpAtpRow[] = tpDoc.daftarTp.map((tp, idx) => {
         const order = prev.length + idx + 1;
+        const kelasTahap = defaultKelasForFase(tpDoc.fase, order);
+        const ppiCombined = [
+          tp.akomodasiLayanan || 'Media konkret & bimbingan bertahap.',
+          tp.tujuanJangkaPanjangPpi ? `Target PPI: ${tp.tujuanJangkaPanjangPpi}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
         return {
           id: `imp_${Date.now()}_${order}`,
           urutanAtp: order,
           kodeAtp: tp.kode || `ATP-${tpDoc.fase}.${order}`,
+          kelasTahap,
           elemen: tpDoc.elemen,
           cpKode: tpDoc.cpKode,
           cpTeks: tpDoc.cpTeks,
@@ -374,9 +430,11 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
           kompetensi: tp.kompetensi || '',
           lingkupMateri: tp.lingkupMateri || tpDoc.elemen,
           rumusanTp: tp.rumusanTp,
+          alurAtp: `${kelasTahap} · Urutan ${order}: ${tp.rumusanTp}`,
           alokasiJp: Number(tp.alokasiJp) || 4,
           semester: defaultSem,
           dimensiProfilLulusan: ['Kemandirian', 'Komunikasi'],
+          rencanaPpi: ppiCombined,
           akomodasiPdbk: tp.akomodasiLayanan || 'Media konkret & bimbingan bertahap.',
           rencanaAsesmen:
             tp.tujuanJangkaPanjangPpi ||
@@ -508,19 +566,56 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
 
   const handleExportWord = async (docItem: CpTpAtpMappingDoc) => {
     setExportingId(docItem.id);
+    setErrorMsg(null);
     try {
-      const kota = teacherProfile?.kotaSekolah?.trim() || 'Kota/Kabupaten';
+      const kota = sigKota.trim() || teacherProfile?.kotaSekolah?.trim() || 'Kota/Kabupaten';
+      const tgl = sigTanggal.trim() || formatTodayId();
       await exportCpTpAtpToWord(docItem, {
-        kotaTanggal: `${kota}, ${formatTodayId()}`,
-        namaKepalaSekolah: teacherProfile?.namaKepalaSekolah || '',
-        nipKepalaSekolah: teacherProfile?.nipKepalaSekolah || '',
+        kotaTanggal: `${kota}, ${tgl}`,
+        namaKepalaSekolah: sigNamaKepsek.trim() || teacherProfile?.namaKepalaSekolah || '',
+        nipKepalaSekolah: sigNipKepsek.trim() || teacherProfile?.nipKepalaSekolah || '',
+        jabatanPendidik: sigJabatanGuru.trim() || teacherProfile?.jabatan || 'Guru SLB / Pendidik',
       });
+      setFeedback('File Word (.docx) format A4 Lanskap berhasil diunduh.');
     } catch (err) {
       console.error('Word export error:', err);
       setErrorMsg('Gagal mengunduh file Word (.docx). Silakan coba kembali.');
     } finally {
       setExportingId(null);
     }
+  };
+
+  const handleExportCurrentDraftWord = async () => {
+    const validRows = rows.filter((r) => r.rumusanTp.trim().length > 0);
+    if (validRows.length === 0) {
+      setErrorMsg(
+        'Tambahkan minimal 1 baris Tujuan Pembelajaran (TP) yang terisi pada matriks ATP sebelum mengunduh Word.'
+      );
+      return;
+    }
+    const cleanJudul =
+      judul.trim() || `Pemetaan CP, TP, dan ATP ${mataPelajaran} Fase ${faseUtama}`;
+    const draftDoc: CpTpAtpMappingDoc = {
+      id: editingId || 'draft_export',
+      ownerId: uid,
+      judul: cleanJudul,
+      namaGuru: namaGuru.trim() || teacherName || 'Guru SLB',
+      nipGuru: nipGuru.trim(),
+      satuanPendidikan: satuanPendidikan.trim() || 'SLB Negeri',
+      tahunPelajaran: tahunPelajaran.trim() || '2025/2026',
+      semesterScope,
+      jenjang,
+      faseUtama,
+      mataPelajaran: mataPelajaran.trim() || 'Pendidikan Khusus',
+      kelasRombel: kelasRombel.trim(),
+      targetMuridIds: selectedStudentIds,
+      targetMuridRingkasan: targetMuridRingkasan.trim(),
+      catatanPemetaan: catatanPemetaan.trim(),
+      rows: validRows.map((r, idx) => ({ ...r, urutanAtp: idx + 1 })),
+      totalJp: validRows.reduce((sum, r) => sum + (Number(r.alokasiJp) || 0), 0),
+      status: statusDoc,
+    };
+    await handleExportWord(draftDoc);
   };
 
   // ==================== VIEW MODE: OFFICIAL MATRIX PREVIEW & EXPORT ====================
@@ -531,7 +626,11 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
     const sem2Jp = viewingDoc.rows
       .filter((r) => r.semester === '2')
       .reduce((s, r) => s + (Number(r.alokasiJp) || 0), 0);
-    const kota = teacherProfile?.kotaSekolah?.trim() || 'Kota/Kabupaten';
+    const displayKota = sigKota.trim() || teacherProfile?.kotaSekolah?.trim() || 'Kota/Kabupaten';
+    const displayTanggal = sigTanggal.trim() || formatTodayId();
+    const displayNamaKepsek = sigNamaKepsek.trim() || teacherProfile?.namaKepalaSekolah || '';
+    const displayNipKepsek = sigNipKepsek.trim() || teacherProfile?.nipKepalaSekolah || '';
+    const displayJabatanGuru = sigJabatanGuru.trim() || teacherProfile?.jabatan || 'Guru SLB / Pendidik';
 
     return (
       <div className="space-y-5">
@@ -573,8 +672,52 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
               ) : (
                 <Download className="w-3.5 h-3.5" />
               )}
-              Unduh Word (.docx)
+              Unduh Word A4 Lanskap (.docx)
             </button>
+          </div>
+        </div>
+
+        {/* Editable Signature Block Settings before Export */}
+        <div className="no-print bg-white border border-[#DCE2DE] rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#17211E]">
+              Pengaturan Kolom Tanda Tangan &amp; Pengesahan (Word A4 Lanskap)
+            </p>
+            <span className="text-[11px] text-[#5C6D67]">
+              Otomatis terbawa saat mengunduh Word (.docx) atau mencetak dokumen
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+            <input
+              value={sigKota}
+              onChange={(e) => setSigKota(e.target.value)}
+              placeholder="Kota/Kabupaten"
+              className="px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+            />
+            <input
+              value={sigTanggal}
+              onChange={(e) => setSigTanggal(e.target.value)}
+              placeholder="Tanggal (mis. 26 Desember 2026)"
+              className="px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+            />
+            <input
+              value={sigNamaKepsek}
+              onChange={(e) => setSigNamaKepsek(e.target.value)}
+              placeholder="Nama Kepala Sekolah"
+              className="px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+            />
+            <input
+              value={sigNipKepsek}
+              onChange={(e) => setSigNipKepsek(e.target.value)}
+              placeholder="NIP Kepala Sekolah"
+              className="px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+            />
+            <input
+              value={sigJabatanGuru}
+              onChange={(e) => setSigJabatanGuru(e.target.value)}
+              placeholder="Jabatan Pendidik"
+              className="px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+            />
           </div>
         </div>
 
@@ -640,91 +783,89 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
             )}
           </div>
 
-          {/* Matrix Table */}
+          {/* Matrix Table — 8-column official format: No | CP | Elemen | Kompetensi | Materi | TP | ATP | Rencana PPI */}
           <div className="overflow-x-auto border border-[#CFD8D3] rounded-xl">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-[#EEF4F1] border-b border-[#CFD8D3] text-[#17211E]">
-                  <th className="px-3 py-3 font-semibold w-20 text-center border-r border-[#DCE4DF]">
-                    Urutan ATP
+                  <th className="px-2.5 py-3 font-semibold w-12 text-center border-r border-[#DCE4DF]">
+                    No
                   </th>
-                  <th className="px-3 py-3 font-semibold min-w-[200px] border-r border-[#DCE4DF]">
-                    Elemen &amp; CP Diksus 2025
+                  <th className="px-3 py-3 font-semibold min-w-[210px] border-r border-[#DCE4DF]">
+                    CP
                   </th>
-                  <th className="px-3 py-3 font-semibold min-w-[160px] border-r border-[#DCE4DF]">
-                    Kompetensi &amp; Lingkup Materi
+                  <th className="px-3 py-3 font-semibold min-w-[120px] border-r border-[#DCE4DF]">
+                    Elemen
                   </th>
-                  <th className="px-3 py-3 font-semibold min-w-[240px] border-r border-[#DCE4DF]">
-                    Rumusan Tujuan Pembelajaran (TP)
+                  <th className="px-3 py-3 font-semibold min-w-[140px] border-r border-[#DCE4DF]">
+                    Kompetensi
                   </th>
-                  <th className="px-3 py-3 font-semibold w-20 text-center border-r border-[#DCE4DF]">
-                    Sem / JP
+                  <th className="px-3 py-3 font-semibold min-w-[150px] border-r border-[#DCE4DF]">
+                    Materi
                   </th>
-                  <th className="px-3 py-3 font-semibold min-w-[190px] border-r border-[#DCE4DF]">
-                    Akomodasi PDBK &amp; Profil Lulusan
+                  <th className="px-3 py-3 font-semibold min-w-[210px] border-r border-[#DCE4DF]">
+                    TP
                   </th>
-                  <th className="px-3 py-3 font-semibold min-w-[170px]">
-                    Rencana Asesmen
+                  <th className="px-3 py-3 font-semibold min-w-[220px] border-r border-[#DCE4DF]">
+                    ATP
+                  </th>
+                  <th className="px-3 py-3 font-semibold min-w-[210px]">
+                    Rencana PPI
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DCE4DF]">
-                {viewingDoc.rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="align-top hover:bg-[#FAFBF9]">
-                    <td className="px-3 py-3 text-center border-r border-[#E6ECE9]">
-                      <span className="block font-bold text-[#17211E] tabular-nums">
+                {viewingDoc.rows.map((row, idx) => {
+                  const atpBody = row.alurAtp?.trim() || `${idx + 1}. ${row.rumusanTp || '—'}`;
+                  const ppiBody =
+                    row.rencanaPpi?.trim() ||
+                    [
+                      row.akomodasiPdbk,
+                      row.rencanaAsesmen ? `Asesmen: ${row.rencanaAsesmen}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ');
+                  return (
+                    <tr key={row.id || idx} className="align-top hover:bg-[#FAFBF9]">
+                      <td className="px-2.5 py-3 text-center border-r border-[#E6ECE9] font-bold text-[#17211E] tabular-nums">
                         {idx + 1}
-                      </span>
-                      <span className="block font-mono text-[11px] text-[#0F6E56] mt-0.5">
-                        {row.kodeAtp}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 border-r border-[#E6ECE9] space-y-1">
-                      <p className="font-semibold text-[#17211E]">
-                        {row.elemen || 'Elemen'}{' '}
-                        <span className="text-[#0F6E56] font-medium">· Fase {row.faseCp}</span>
-                      </p>
-                      {row.cpKode && (
-                        <p className="font-mono text-[10px] text-[#5C6D67]">{row.cpKode}</p>
-                      )}
-                      <p className="text-[#3B4C46] leading-relaxed">{row.cpTeks || '—'}</p>
-                    </td>
-                    <td className="px-3 py-3 border-r border-[#E6ECE9] space-y-1.5">
-                      <div>
-                        <span className="font-semibold text-[#4B5B55]">Kompetensi: </span>
-                        <span className="text-[#17211E]">{row.kompetensi || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="font-semibold text-[#4B5B55]">Materi: </span>
-                        <span className="text-[#17211E]">{row.lingkupMateri || '—'}</span>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 border-r border-[#E6ECE9] text-[#17211E] leading-relaxed">
-                      {row.rumusanTp}
-                    </td>
-                    <td className="px-3 py-3 text-center border-r border-[#E6ECE9] tabular-nums">
-                      <span className="block font-semibold text-[#17211E]">
-                        Sem {row.semester}
-                      </span>
-                      <span className="block text-[#0F6E56] font-semibold mt-0.5">
-                        {row.alokasiJp} JP
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 border-r border-[#E6ECE9] space-y-1.5">
-                      <p className="text-[#2F3F39] leading-relaxed">
-                        {row.akomodasiPdbk || '—'}
-                      </p>
-                      {row.dimensiProfilLulusan && row.dimensiProfilLulusan.length > 0 && (
-                        <p className="text-[11px] font-medium text-[#0F6E56]">
-                          DPL: {row.dimensiProfilLulusan.join(', ')}
+                      </td>
+                      <td className="px-3 py-3 border-r border-[#E6ECE9] space-y-1">
+                        <p className="font-mono text-[10.5px] font-semibold text-[#0F6E56]">
+                          {row.cpKode ? `[${row.cpKode}] ` : ''}Fase {row.faseCp}
                         </p>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-[#2F3F39] leading-relaxed">
-                      {row.rencanaAsesmen || '—'}
-                    </td>
-                  </tr>
-                ))}
+                        <p className="text-[#3B4C46] leading-relaxed">{row.cpTeks || '—'}</p>
+                      </td>
+                      <td className="px-3 py-3 border-r border-[#E6ECE9] font-semibold text-[#17211E]">
+                        {row.elemen || '—'}
+                      </td>
+                      <td className="px-3 py-3 border-r border-[#E6ECE9] text-[#17211E] leading-relaxed">
+                        {row.kompetensi || '—'}
+                      </td>
+                      <td className="px-3 py-3 border-r border-[#E6ECE9] text-[#17211E] leading-relaxed">
+                        {row.lingkupMateri || '—'}
+                      </td>
+                      <td className="px-3 py-3 border-r border-[#E6ECE9] text-[#17211E] leading-relaxed">
+                        {row.rumusanTp || '—'}
+                      </td>
+                      <td className="px-3 py-3 border-r border-[#E6ECE9] space-y-1">
+                        <p className="text-[11px] font-semibold text-[#0F6E56] tabular-nums">
+                          {row.kelasTahap ? `${row.kelasTahap} · ` : ''}
+                          {row.kodeAtp || `ATP.${idx + 1}`} · Sem {row.semester} ({row.alokasiJp} JP)
+                        </p>
+                        <p className="text-[#17211E] leading-relaxed">{atpBody}</p>
+                      </td>
+                      <td className="px-3 py-3 space-y-1.5">
+                        <p className="text-[#2F3F39] leading-relaxed">{ppiBody || '—'}</p>
+                        {row.dimensiProfilLulusan && row.dimensiProfilLulusan.length > 0 && (
+                          <p className="text-[11px] font-medium text-[#0F6E56]">
+                            DPL: {row.dimensiProfilLulusan.join(', ')}
+                          </p>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -744,22 +885,22 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
               <p>Mengetahui,</p>
               <p className="font-semibold">Kepala Sekolah</p>
               <div className="h-14" />
-              <p className="font-semibold">
-                {teacherProfile?.namaKepalaSekolah || '........................................'}
+              <p className={`font-semibold ${displayNamaKepsek ? 'underline' : ''}`}>
+                {displayNamaKepsek || '........................................'}
               </p>
               <p className="text-[#5C6D67]">
-                {teacherProfile?.nipKepalaSekolah
-                  ? `NIP. ${teacherProfile.nipKepalaSekolah}`
+                {displayNipKepsek
+                  ? `NIP. ${displayNipKepsek}`
                   : 'NIP. ..................................'}
               </p>
             </div>
             <div>
               <p>
-                {kota}, {formatTodayId()}
+                {displayKota}, {displayTanggal}
               </p>
-              <p className="font-semibold">Guru SLB / Pendidik</p>
+              <p className="font-semibold">{displayJabatanGuru}</p>
               <div className="h-14" />
-              <p className="font-semibold">{viewingDoc.namaGuru}</p>
+              <p className="font-semibold underline">{viewingDoc.namaGuru}</p>
               <p className="text-[#5C6D67]">
                 {viewingDoc.nipGuru
                   ? `NIP/NUPTK. ${viewingDoc.nipGuru}`
@@ -900,10 +1041,14 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
                       type="button"
                       disabled={exportingId === item.id}
                       onClick={() => handleExportWord(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D4DDD8] text-xs font-medium text-[#2F3F39] hover:bg-[#F3F6F4] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#0F6E56]/40 bg-emerald-50/40 text-xs font-semibold text-[#0F6E56] hover:bg-emerald-50 cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      Word
+                      {exportingId === item.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      Word A4 Lanskap
                     </button>
                   </div>
 
@@ -1125,6 +1270,18 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
                 required
                 value={namaGuru}
                 onChange={(e) => setNamaGuru(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-lg border border-[#D4DDD8] text-sm focus:outline-none focus:border-[#0F6E56]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#3D4E48] mb-1">
+                NIP / NUPTK Pendidik
+              </label>
+              <input
+                value={nipGuru}
+                onChange={(e) => setNipGuru(e.target.value)}
+                placeholder="Opsional, tampil di identitas & tanda tangan"
                 className="w-full px-3.5 py-2 rounded-lg border border-[#D4DDD8] text-sm focus:outline-none focus:border-[#0F6E56]"
               />
             </div>
@@ -1407,13 +1564,19 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EDF1EE]">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2.5 py-1 rounded-md bg-[#0F6E56] text-white text-xs font-bold tabular-nums">
-                        ATP #{idx + 1}
+                        No. {idx + 1}
                       </span>
+                      <input
+                        value={row.kelasTahap || ''}
+                        onChange={(e) => handleUpdateRow(idx, { kelasTahap: e.target.value })}
+                        placeholder="Kelas/Tahap (mis. Kelas I)"
+                        className="w-32 px-2 py-1 rounded-md border border-[#D4DDD8] text-xs bg-white focus:outline-none focus:border-[#0F6E56]"
+                      />
                       <input
                         value={row.kodeAtp}
                         onChange={(e) => handleUpdateRow(idx, { kodeAtp: e.target.value })}
                         placeholder="Kode ATP"
-                        className="w-28 px-2 py-1 rounded-md border border-[#D4DDD8] text-xs font-mono bg-white focus:outline-none focus:border-[#0F6E56]"
+                        className="w-24 px-2 py-1 rounded-md border border-[#D4DDD8] text-xs font-mono bg-white focus:outline-none focus:border-[#0F6E56]"
                       />
                       <select
                         value={row.semester}
@@ -1436,7 +1599,7 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
                               alokasiJp: Math.max(1, Number(e.target.value) || 1),
                             })
                           }
-                          className="w-16 px-2 py-1 rounded-md border border-[#D4DDD8] text-xs text-center tabular-nums bg-white focus:outline-none focus:border-[#0F6E56]"
+                          className="w-14 px-2 py-1 rounded-md border border-[#D4DDD8] text-xs text-center tabular-nums bg-white focus:outline-none focus:border-[#0F6E56]"
                         />
                         <span className="text-[#5C6D67] font-medium">JP</span>
                       </div>
@@ -1485,57 +1648,11 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
                     </div>
                   </div>
 
-                  {/* Row Content Grid */}
+                  {/* Row Content Grid — aligned with 8-column format: CP | Elemen | Kompetensi | Materi | TP | ATP | Rencana PPI */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div>
-                      <label className="block font-medium text-[#4B5B55] mb-1">Elemen CP</label>
-                      <input
-                        value={row.elemen}
-                        onChange={(e) => handleUpdateRow(idx, { elemen: e.target.value })}
-                        placeholder="Contoh: Menyimak / Bilangan / Merawat Diri"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-[#4B5B55] mb-1">Kompetensi</label>
-                      <input
-                        value={row.kompetensi}
-                        onChange={(e) => handleUpdateRow(idx, { kompetensi: e.target.value })}
-                        placeholder="Contoh: Mengenali, menunjuk, mempraktikkan"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-[#4B5B55] mb-1">
-                        Lingkup Materi
-                      </label>
-                      <input
-                        value={row.lingkupMateri}
-                        onChange={(e) =>
-                          handleUpdateRow(idx, { lingkupMateri: e.target.value })
-                        }
-                        placeholder="Contoh: Benda konkret di ruang kelas"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
-                      />
-                    </div>
-
                     <div className="md:col-span-3">
                       <label className="block font-medium text-[#4B5B55] mb-1">
-                        Rumusan Tujuan Pembelajaran (TP) *
-                      </label>
-                      <textarea
-                        rows={2}
-                        required
-                        value={row.rumusanTp}
-                        onChange={(e) => handleUpdateRow(idx, { rumusanTp: e.target.value })}
-                        placeholder="Melalui kartu gambar nyata dan bimbingan bertahap, murid mampu..."
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
-                      />
-                    </div>
-
-                    <div className="md:col-span-3">
-                      <label className="block font-medium text-[#4B5B55] mb-1">
-                        Teks Capaian Pembelajaran (CP) Acuan
+                        CP (Capaian Pembelajaran Acuan)
                       </label>
                       <textarea
                         rows={2}
@@ -1546,28 +1663,87 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
                       />
                     </div>
 
-                    <div className="md:col-span-2">
-                      <label className="block font-medium text-[#4B5B55] mb-1">
-                        Akomodasi Layanan PDBK / PPI
-                      </label>
+                    <div>
+                      <label className="block font-medium text-[#4B5B55] mb-1">Elemen</label>
                       <input
-                        value={row.akomodasiPdbk}
+                        value={row.elemen}
+                        onChange={(e) => handleUpdateRow(idx, { elemen: e.target.value })}
+                        placeholder="Contoh: Menyimak / Membaca dan Memirsa / Menulis"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-[#4B5B55] mb-1">Kompetensi</label>
+                      <input
+                        value={row.kompetensi}
+                        onChange={(e) => handleUpdateRow(idx, { kompetensi: e.target.value })}
+                        placeholder="Contoh: Merespons, menerapkan, memahami"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-[#4B5B55] mb-1">Materi</label>
+                      <input
+                        value={row.lingkupMateri}
                         onChange={(e) =>
-                          handleUpdateRow(idx, { akomodasiPdbk: e.target.value })
+                          handleUpdateRow(idx, { lingkupMateri: e.target.value })
                         }
+                        placeholder="Contoh: Perintah sederhana, pra-membaca, teks aural"
                         className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
                       />
                     </div>
 
-                    <div>
+                    <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-medium text-[#4B5B55] mb-1">
+                          TP (Tujuan Pembelajaran) *
+                        </label>
+                        <textarea
+                          rows={2}
+                          required
+                          value={row.rumusanTp}
+                          onChange={(e) => handleUpdateRow(idx, { rumusanTp: e.target.value })}
+                          placeholder="Contoh: Menerapkan pra-membaca (memegang buku, jarak mata, membalik buku)..."
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-medium text-[#4B5B55] mb-1">
+                          ATP (Alur Tujuan Pembelajaran — Urutan Logis Lintas Kelas/Tahap)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={row.alurAtp || ''}
+                          onChange={(e) => handleUpdateRow(idx, { alurAtp: e.target.value })}
+                          placeholder="Contoh: Kelas I · Urutan 1: Menerapkan pra-membaca sebagai prasyarat sebelum membaca kata sederhana..."
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-3">
                       <label className="block font-medium text-[#4B5B55] mb-1">
-                        Rencana Asesmen
+                        Rencana PPI (Akomodasi Layanan, Media Konkret, Prompting &amp; Asesmen Individual)
                       </label>
-                      <input
-                        value={row.rencanaAsesmen}
-                        onChange={(e) =>
-                          handleUpdateRow(idx, { rencanaAsesmen: e.target.value })
+                      <textarea
+                        rows={2}
+                        value={
+                          row.rencanaPpi ??
+                          [
+                            row.akomodasiPdbk,
+                            row.rencanaAsesmen ? `Asesmen: ${row.rencanaAsesmen}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')
                         }
+                        onChange={(e) =>
+                          handleUpdateRow(idx, {
+                            rencanaPpi: e.target.value,
+                            akomodasiPdbk: e.target.value,
+                          })
+                        }
+                        placeholder="Contoh: Modifikasi instruksi singkat 1 langkah, media buku bergambar kontras tinggi, prompting Bf–Bv–D–P, observasi formatif skala PPI, dan latihan di rumah bersama orang tua."
                         className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4DDD8] bg-white focus:outline-none focus:border-[#0F6E56]"
                       />
                     </div>
@@ -1632,7 +1808,61 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-end gap-3 pt-2 border-t border-[#E6ECE9]">
+          {/* Signature block info for A4 Landscape Word Export */}
+          <div className="pt-3 border-t border-[#E6ECE9] space-y-2.5">
+            <p className="text-xs font-semibold text-[#17211E]">
+              Pengesahan &amp; Kolom Tanda Tangan (untuk Dokumen Word A4 Lanskap)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+              <div>
+                <label className="block text-[11px] text-[#5C6D67] mb-1">Kota/Kabupaten</label>
+                <input
+                  value={sigKota}
+                  onChange={(e) => setSigKota(e.target.value)}
+                  placeholder="Contoh: Yogyakarta"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#5C6D67] mb-1">Tanggal Dokumen</label>
+                <input
+                  value={sigTanggal}
+                  onChange={(e) => setSigTanggal(e.target.value)}
+                  placeholder="26 Desember 2026"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#5C6D67] mb-1">Nama Kepala Sekolah</label>
+                <input
+                  value={sigNamaKepsek}
+                  onChange={(e) => setSigNamaKepsek(e.target.value)}
+                  placeholder="Nama lengkap & gelar"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#5C6D67] mb-1">NIP Kepala Sekolah</label>
+                <input
+                  value={sigNipKepsek}
+                  onChange={(e) => setSigNipKepsek(e.target.value)}
+                  placeholder="19700101..."
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#5C6D67] mb-1">Jabatan Pendidik</label>
+                <input
+                  value={sigJabatanGuru}
+                  onChange={(e) => setSigJabatanGuru(e.target.value)}
+                  placeholder="Guru SLB / Pendidik"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#D4DDD8] focus:outline-none focus:border-[#0F6E56]"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 pt-3 border-t border-[#E6ECE9]">
             <button
               type="button"
               onClick={() =>
@@ -1649,6 +1879,19 @@ export const PemetaanCpTpAtpModule: React.FC<PemetaanCpTpAtpModuleProps> = ({
             >
               <Plus className="w-4 h-4" />
               Tambah Baris ATP
+            </button>
+            <button
+              type="button"
+              disabled={exportingId !== null || rows.length === 0}
+              onClick={handleExportCurrentDraftWord}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#0F6E56] bg-white text-[#0F6E56] text-sm font-semibold hover:bg-emerald-50 disabled:opacity-50 cursor-pointer"
+            >
+              {exportingId !== null ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              Unduh Word A4 Lanskap (.docx)
             </button>
             <button
               type="submit"

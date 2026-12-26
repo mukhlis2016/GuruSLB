@@ -2,7 +2,9 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  Footer,
   Packer,
+  PageNumber,
   PageOrientation,
   Paragraph,
   ShadingType,
@@ -11,6 +13,7 @@ import {
   TableLayoutType,
   TableRow,
   TextRun,
+  UnderlineType,
   VerticalAlign,
   WidthType,
 } from 'docx';
@@ -20,6 +23,7 @@ export interface CpTpAtpExportSignature {
   kotaTanggal: string;
   namaKepalaSekolah: string;
   nipKepalaSekolah: string;
+  jabatanPendidik?: string;
 }
 
 const FONT = 'Times New Roman';
@@ -27,13 +31,17 @@ const COLOR_HEADER_BG = 'DCEBF7';
 const COLOR_SUB_BG = 'F4F8FC';
 const COLOR_BORDER = '1F2937';
 const COLOR_TEXT = '111827';
+const COLOR_MUTED = '4B5563';
 const COLOR_ACCENT = '0F6E56';
 
-// A4 landscape content width: 16838 - 2 * 900 = 15038 twips
-const PAGE_WIDTH_LANDSCAPE = 16838;
-const PAGE_HEIGHT_LANDSCAPE = 11906;
-const MARGIN = 900;
-const CONTENT_WIDTH = PAGE_WIDTH_LANDSCAPE - MARGIN * 2; // 15038 twips
+// ISO A4 in twips: 210mm = 11906 twips, 297mm = 16838 twips.
+// IMPORTANT: docx v9 swaps width & height when orientation === PageOrientation.LANDSCAPE,
+// so page.size must receive portrait width (11906) and height (16838) to emit w:w="16838" w:h="11906".
+const A4_SHORT_EDGE = 11906;
+const A4_LONG_EDGE = 16838;
+const MARGIN_LR = 850; // ~1.5 cm
+const MARGIN_TB = 850; // ~1.5 cm
+const CONTENT_WIDTH = A4_LONG_EDGE - MARGIN_LR * 2; // 15138 twips
 
 const SOLID_BORDERS = {
   top: { style: BorderStyle.SINGLE, size: 6, color: COLOR_BORDER },
@@ -60,6 +68,7 @@ function textParagraph(
   options: {
     bold?: boolean;
     italic?: boolean;
+    underline?: boolean;
     size?: number;
     color?: string;
     align?: (typeof AlignmentType)[keyof typeof AlignmentType];
@@ -81,6 +90,7 @@ function textParagraph(
         size: options.size ?? 20, // 10pt
         bold: options.bold ?? false,
         italics: options.italic ?? false,
+        underline: options.underline ? { type: UnderlineType.SINGLE } : undefined,
         color: options.color || COLOR_TEXT,
       }),
     ],
@@ -90,9 +100,10 @@ function textParagraph(
 function makeCell(
   children: Paragraph[],
   width: number,
-  options: { shading?: string; vAlign?: 'top' | 'center' | 'bottom' } = {}
+  options: { shading?: string; vAlign?: 'top' | 'center' | 'bottom'; colSpan?: number } = {}
 ): TableCell {
   return new TableCell({
+    columnSpan: options.colSpan,
     width: { size: width, type: WidthType.DXA },
     margins: CELL_MARGIN,
     verticalAlign: options.vAlign || VerticalAlign.TOP,
@@ -113,15 +124,17 @@ export async function exportCpTpAtpToWord(
   const sem2Jp = docData.rows
     .filter((r) => r.semester === '2')
     .reduce((sum, r) => sum + (Number(r.alokasiJp) || 0), 0);
+  const totalJp = docData.totalJp || sem1Jp + sem2Jp;
 
-  // Identity Table (2 columns x 2 pairs)
-  const idWidths = [2400, 5119, 2400, 5119];
+  // Identity Table (4 columns totaling 15138 twips)
+  const idWidths = [2450, 5119, 2450, 5119];
   const identityTable = new Table({
     width: { size: CONTENT_WIDTH, type: WidthType.DXA },
     layout: TableLayoutType.FIXED,
     borders: SOLID_BORDERS,
     rows: [
       new TableRow({
+        cantSplit: true,
         children: [
           makeCell([textParagraph('Satuan Pendidikan', { bold: true })], idWidths[0], {
             shading: COLOR_SUB_BG,
@@ -131,18 +144,19 @@ export async function exportCpTpAtpToWord(
             shading: COLOR_SUB_BG,
           }),
           makeCell(
-            [textParagraph(`${docData.tahunPelajaran} (${docData.semesterScope})`)],
+            [textParagraph(`${docData.tahunPelajaran || '-'} (${docData.semesterScope})`)],
             idWidths[3]
           ),
         ],
       }),
       new TableRow({
+        cantSplit: true,
         children: [
           makeCell([textParagraph('Mata Pelajaran', { bold: true })], idWidths[0], {
             shading: COLOR_SUB_BG,
           }),
-          makeCell([textParagraph(docData.mataPelajaran)], idWidths[1]),
-          makeCell([textParagraph('Jenjang / Fase', { bold: true })], idWidths[2], {
+          makeCell([textParagraph(docData.mataPelajaran || '-')], idWidths[1]),
+          makeCell([textParagraph('Jenjang / Fase / Kelas', { bold: true })], idWidths[2], {
             shading: COLOR_SUB_BG,
           }),
           makeCell(
@@ -158,6 +172,7 @@ export async function exportCpTpAtpToWord(
         ],
       }),
       new TableRow({
+        cantSplit: true,
         children: [
           makeCell([textParagraph('Nama Pendidik', { bold: true })], idWidths[0], {
             shading: COLOR_SUB_BG,
@@ -167,18 +182,18 @@ export async function exportCpTpAtpToWord(
               textParagraph(
                 docData.nipGuru
                   ? `${docData.namaGuru} (NIP/NUPTK: ${docData.nipGuru})`
-                  : docData.namaGuru
+                  : docData.namaGuru || '-'
               ),
             ],
             idWidths[1]
           ),
-          makeCell([textParagraph('Total Alokasi JP', { bold: true })], idWidths[2], {
+          makeCell([textParagraph('Total Alokasi Waktu', { bold: true })], idWidths[2], {
             shading: COLOR_SUB_BG,
           }),
           makeCell(
             [
               textParagraph(
-                `${docData.totalJp} JP (Sem 1: ${sem1Jp} JP · Sem 2: ${sem2Jp} JP · ${docData.rows.length} TP/ATP)`
+                `${totalJp} JP (Sem 1: ${sem1Jp} JP · Sem 2: ${sem2Jp} JP · ${docData.rows.length} ATP)`
               ),
             ],
             idWidths[3]
@@ -186,120 +201,153 @@ export async function exportCpTpAtpToWord(
         ],
       }),
       new TableRow({
+        cantSplit: true,
         children: [
           makeCell([textParagraph('Sasaran Murid / Rombel', { bold: true })], idWidths[0], {
             shading: COLOR_SUB_BG,
           }),
-          new TableCell({
-            columnSpan: 3,
-            width: { size: idWidths[1] + idWidths[2] + idWidths[3], type: WidthType.DXA },
-            margins: CELL_MARGIN,
-            children: [
+          makeCell(
+            [
               textParagraph(
                 docData.targetMuridRingkasan ||
                   `Peserta Didik Berkebutuhan Khusus (${docData.jenjang} Fase ${docData.faseUtama})`
               ),
             ],
-          }),
+            idWidths[1] + idWidths[2] + idWidths[3],
+            { colSpan: 3 }
+          ),
         ],
       }),
     ],
   });
 
-  // Main Matrix Table (7 columns totaling 15038 twips)
-  const colWidths = [900, 2500, 2100, 3438, 1000, 2700, 2400];
+  // Main Matrix Table: 8 columns totaling 15138 twips (A4 Landscape)
+  // NO | CP | Elemen | Kompetensi | Materi | TP | ATP | Rencana PPI
+  const colWidths = [620, 2450, 1350, 1550, 1650, 2450, 2568, 2500];
   const headerRow = new TableRow({
     tableHeader: true,
+    cantSplit: true,
     children: [
-      makeCell([textParagraph('No & Kode ATP', { bold: true, align: AlignmentType.CENTER })], colWidths[0], {
+      makeCell([textParagraph('No', { bold: true, size: 18, align: AlignmentType.CENTER })], colWidths[0], {
         shading: COLOR_HEADER_BG,
         vAlign: VerticalAlign.CENTER,
       }),
-      makeCell([textParagraph('Elemen & Capaian Pembelajaran (CP)', { bold: true })], colWidths[1], {
+      makeCell([textParagraph('CP', { bold: true, size: 18, align: AlignmentType.CENTER })], colWidths[1], {
         shading: COLOR_HEADER_BG,
         vAlign: VerticalAlign.CENTER,
       }),
-      makeCell([textParagraph('Kompetensi & Lingkup Materi', { bold: true })], colWidths[2], {
+      makeCell([textParagraph('Elemen', { bold: true, size: 18, align: AlignmentType.CENTER })], colWidths[2], {
         shading: COLOR_HEADER_BG,
         vAlign: VerticalAlign.CENTER,
       }),
-      makeCell([textParagraph('Rumusan Tujuan Pembelajaran (TP)', { bold: true })], colWidths[3], {
+      makeCell([textParagraph('Kompetensi', { bold: true, size: 18, align: AlignmentType.CENTER })], colWidths[3], {
         shading: COLOR_HEADER_BG,
         vAlign: VerticalAlign.CENTER,
       }),
-      makeCell([textParagraph('Sem & JP', { bold: true, align: AlignmentType.CENTER })], colWidths[4], {
+      makeCell([textParagraph('Materi', { bold: true, size: 18, align: AlignmentType.CENTER })], colWidths[4], {
         shading: COLOR_HEADER_BG,
         vAlign: VerticalAlign.CENTER,
       }),
-      makeCell([textParagraph('Akomodasi PDBK & Profil Lulusan', { bold: true })], colWidths[5], {
+      makeCell([textParagraph('TP', { bold: true, size: 18, align: AlignmentType.CENTER })], colWidths[5], {
         shading: COLOR_HEADER_BG,
         vAlign: VerticalAlign.CENTER,
       }),
-      makeCell([textParagraph('Rencana Asesmen', { bold: true })], colWidths[6], {
+      makeCell([textParagraph('ATP', { bold: true, size: 18, align: AlignmentType.CENTER })], colWidths[6], {
+        shading: COLOR_HEADER_BG,
+        vAlign: VerticalAlign.CENTER,
+      }),
+      makeCell([textParagraph('Rencana PPI', { bold: true, size: 18, align: AlignmentType.CENTER })], colWidths[7], {
         shading: COLOR_HEADER_BG,
         vAlign: VerticalAlign.CENTER,
       }),
     ],
   });
 
-  const dataRows = docData.rows.map(
-    (row, idx) =>
-      new TableRow({
-        children: [
-          makeCell(
-            [
-              textParagraph(String(idx + 1), { bold: true, align: AlignmentType.CENTER }),
-              textParagraph(row.kodeAtp || `ATP.${idx + 1}`, {
-                size: 18,
-                color: COLOR_ACCENT,
-                align: AlignmentType.CENTER,
-              }),
-            ],
-            colWidths[0]
-          ),
-          makeCell(
-            [
-              textParagraph(`${row.elemen} (Fase ${row.faseCp})`, { bold: true, size: 19 }),
-              textParagraph(row.cpKode ? `[${row.cpKode}] ${row.cpTeks}` : row.cpTeks, {
-                size: 18,
-              }),
-            ],
-            colWidths[1]
-          ),
-          makeCell(
-            [
-              textParagraph(`Kompetensi: ${row.kompetensi || '-'}`, { size: 19 }),
-              textParagraph(`Materi: ${row.lingkupMateri || '-'}`, { size: 19 }),
-            ],
-            colWidths[2]
-          ),
-          makeCell([textParagraph(row.rumusanTp || '-', { size: 19 })], colWidths[3]),
-          makeCell(
-            [
-              textParagraph(`Sem ${row.semester}`, { bold: true, align: AlignmentType.CENTER }),
-              textParagraph(`${row.alokasiJp} JP`, { align: AlignmentType.CENTER }),
-            ],
-            colWidths[4]
-          ),
-          makeCell(
-            [
-              textParagraph(row.akomodasiPdbk || '-', { size: 19 }),
-              ...(row.dimensiProfilLulusan && row.dimensiProfilLulusan.length > 0
-                ? [
-                    textParagraph(`DPL: ${row.dimensiProfilLulusan.join(', ')}`, {
-                      italic: true,
-                      size: 18,
-                      color: COLOR_ACCENT,
-                    }),
-                  ]
-                : []),
-            ],
-            colWidths[5]
-          ),
-          makeCell([textParagraph(row.rencanaAsesmen || '-', { size: 19 })], colWidths[6]),
-        ],
-      })
-  );
+  const dataRows = docData.rows.map((row, idx) => {
+    const atpHeader = [
+      row.kelasTahap ? row.kelasTahap : `Urutan ${idx + 1}`,
+      row.kodeAtp || `ATP.${idx + 1}`,
+      `Sem ${row.semester} (${row.alokasiJp} JP)`,
+    ].join(' · ');
+    const atpBody = row.alurAtp?.trim() || `${idx + 1}. ${row.rumusanTp || '-'}`;
+    const ppiText =
+      row.rencanaPpi?.trim() ||
+      [
+        row.akomodasiPdbk,
+        row.rencanaAsesmen ? `Asesmen: ${row.rencanaAsesmen}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+    return new TableRow({
+      cantSplit: true,
+      children: [
+        makeCell(
+          [textParagraph(String(idx + 1), { bold: true, size: 18, align: AlignmentType.CENTER })],
+          colWidths[0]
+        ),
+        makeCell(
+          [
+            ...(row.cpKode
+              ? [
+                  textParagraph(`[${row.cpKode}] Fase ${row.faseCp}`, {
+                    bold: true,
+                    size: 17,
+                    color: COLOR_ACCENT,
+                  }),
+                ]
+              : [
+                  textParagraph(`Fase ${row.faseCp}`, {
+                    bold: true,
+                    size: 17,
+                    color: COLOR_ACCENT,
+                  }),
+                ]),
+            textParagraph(row.cpTeks || '-', { size: 18 }),
+          ],
+          colWidths[1]
+        ),
+        makeCell(
+          [textParagraph(row.elemen || '-', { bold: true, size: 18 })],
+          colWidths[2]
+        ),
+        makeCell(
+          [textParagraph(row.kompetensi || '-', { size: 18 })],
+          colWidths[3]
+        ),
+        makeCell(
+          [textParagraph(row.lingkupMateri || '-', { size: 18 })],
+          colWidths[4]
+        ),
+        makeCell(
+          [textParagraph(row.rumusanTp || '-', { size: 18 })],
+          colWidths[5]
+        ),
+        makeCell(
+          [
+            textParagraph(atpHeader, { bold: true, size: 17, color: COLOR_ACCENT }),
+            textParagraph(atpBody, { size: 18 }),
+          ],
+          colWidths[6]
+        ),
+        makeCell(
+          [
+            textParagraph(ppiText || '-', { size: 18 }),
+            ...(row.dimensiProfilLulusan && row.dimensiProfilLulusan.length > 0
+              ? [
+                  textParagraph(`DPL: ${row.dimensiProfilLulusan.join(', ')}`, {
+                    italic: true,
+                    size: 17,
+                    color: COLOR_MUTED,
+                  }),
+                ]
+              : []),
+          ],
+          colWidths[7]
+        ),
+      ],
+    });
+  });
 
   const matrixTable = new Table({
     width: { size: CONTENT_WIDTH, type: WidthType.DXA },
@@ -308,7 +356,7 @@ export async function exportCpTpAtpToWord(
     rows: [headerRow, ...dataRows],
   });
 
-  // Signature block (2 columns)
+  // Official Signature Table (2 balanced columns, kept intact across page breaks)
   const sigWidth = Math.floor(CONTENT_WIDTH / 2);
   const sigTable = new Table({
     width: { size: CONTENT_WIDTH, type: WidthType.DXA },
@@ -316,15 +364,25 @@ export async function exportCpTpAtpToWord(
     borders: NO_BORDERS,
     rows: [
       new TableRow({
+        cantSplit: true,
         children: [
           makeCell(
             [
-              textParagraph('Mengetahui,', { align: AlignmentType.CENTER }),
-              textParagraph('Kepala Sekolah', { bold: true, align: AlignmentType.CENTER }),
-              textParagraph('', { spaceAfter: 600 }),
+              textParagraph('Mengetahui,', { align: AlignmentType.CENTER, spaceAfter: 20 }),
+              textParagraph('Kepala Sekolah', {
+                bold: true,
+                align: AlignmentType.CENTER,
+                spaceAfter: 20,
+              }),
+              textParagraph(' ', { spaceAfter: 680 }),
               textParagraph(
                 signature.namaKepalaSekolah || '..........................................',
-                { bold: true, align: AlignmentType.CENTER }
+                {
+                  bold: true,
+                  underline: Boolean(signature.namaKepalaSekolah),
+                  align: AlignmentType.CENTER,
+                  spaceAfter: 20,
+                }
               ),
               textParagraph(
                 signature.nipKepalaSekolah
@@ -337,12 +395,21 @@ export async function exportCpTpAtpToWord(
           ),
           makeCell(
             [
-              textParagraph(signature.kotaTanggal, { align: AlignmentType.CENTER }),
-              textParagraph('Guru SLB / Pendidik', { bold: true, align: AlignmentType.CENTER }),
-              textParagraph('', { spaceAfter: 600 }),
-              textParagraph(docData.namaGuru || '..........................................', {
+              textParagraph(signature.kotaTanggal, {
+                align: AlignmentType.CENTER,
+                spaceAfter: 20,
+              }),
+              textParagraph(signature.jabatanPendidik || 'Guru SLB / Pendidik', {
                 bold: true,
                 align: AlignmentType.CENTER,
+                spaceAfter: 20,
+              }),
+              textParagraph(' ', { spaceAfter: 680 }),
+              textParagraph(docData.namaGuru || '..........................................', {
+                bold: true,
+                underline: Boolean(docData.namaGuru),
+                align: AlignmentType.CENTER,
+                spaceAfter: 20,
               }),
               textParagraph(
                 docData.nipGuru
@@ -364,17 +431,52 @@ export async function exportCpTpAtpToWord(
         properties: {
           page: {
             size: {
-              width: PAGE_WIDTH_LANDSCAPE,
-              height: PAGE_HEIGHT_LANDSCAPE,
+              width: A4_SHORT_EDGE,
+              height: A4_LONG_EDGE,
               orientation: PageOrientation.LANDSCAPE,
             },
             margin: {
-              top: MARGIN,
-              right: MARGIN,
-              bottom: MARGIN,
-              left: MARGIN,
+              top: MARGIN_TB,
+              right: MARGIN_LR,
+              bottom: MARGIN_TB,
+              left: MARGIN_LR,
             },
           },
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [
+                  new TextRun({
+                    text: `${docData.satuanPendidikan || 'SLB'} · Pemetaan CP, TP & ATP · Halaman `,
+                    font: FONT,
+                    size: 16,
+                    color: COLOR_MUTED,
+                  }),
+                  new TextRun({
+                    children: [PageNumber.CURRENT],
+                    font: FONT,
+                    size: 16,
+                    color: COLOR_MUTED,
+                  }),
+                  new TextRun({
+                    text: ' dari ',
+                    font: FONT,
+                    size: 16,
+                    color: COLOR_MUTED,
+                  }),
+                  new TextRun({
+                    children: [PageNumber.TOTAL_PAGES],
+                    font: FONT,
+                    size: 16,
+                    color: COLOR_MUTED,
+                  }),
+                ],
+              }),
+            ],
+          }),
         },
         children: [
           textParagraph('PEMETAAN CAPAIAN PEMBELAJARAN (CP), TUJUAN PEMBELAJARAN (TP),', {
@@ -389,27 +491,48 @@ export async function exportCpTpAtpToWord(
             align: AlignmentType.CENTER,
             spaceAfter: 40,
           }),
-          textParagraph(docData.judul, {
+          textParagraph(docData.judul || `Pemetaan CP, TP, dan ATP ${docData.mataPelajaran}`, {
             italic: true,
             size: 21,
             color: COLOR_ACCENT,
             align: AlignmentType.CENTER,
-            spaceAfter: 180,
+            spaceAfter: 100,
+          }),
+          new Paragraph({
+            border: {
+              bottom: { style: BorderStyle.DOUBLE, size: 6, color: COLOR_ACCENT },
+            },
+            spacing: { after: 160 },
+            children: [],
+          }),
+          textParagraph('A. IDENTITAS PEMETAAN', {
+            bold: true,
+            size: 21,
+            color: COLOR_ACCENT,
+            spaceAfter: 80,
           }),
           identityTable,
-          textParagraph('', { spaceAfter: 120 }),
+          textParagraph('B. MATRIKS PEMETAAN CP, TP, DAN ALUR TUJUAN PEMBELAJARAN (ATP)', {
+            bold: true,
+            size: 21,
+            color: COLOR_ACCENT,
+            spaceBefore: 180,
+            spaceAfter: 80,
+          }),
           matrixTable,
           ...(docData.catatanPemetaan
             ? [
-                textParagraph('Catatan Rasional & Adaptasi Pemetaan ATP:', {
+                textParagraph('C. CATATAN RASIONAL & ADAPTASI PEMETAAN ATP', {
                   bold: true,
-                  spaceBefore: 160,
-                  spaceAfter: 40,
+                  size: 21,
+                  color: COLOR_ACCENT,
+                  spaceBefore: 180,
+                  spaceAfter: 60,
                 }),
                 textParagraph(docData.catatanPemetaan, { size: 19, spaceAfter: 140 }),
               ]
             : []),
-          textParagraph('', { spaceAfter: 140 }),
+          textParagraph(' ', { spaceAfter: 160 }),
           sigTable,
         ],
       },
@@ -417,9 +540,9 @@ export async function exportCpTpAtpToWord(
   });
 
   const blob = await Packer.toBlob(doc);
-  const safeFileName = `Pemetaan_CP_TP_ATP_${docData.mataPelajaran}_${docData.faseUtama}`
+  const safeFileName = `Pemetaan_CP_TP_ATP_${docData.mataPelajaran}_Fase_${docData.faseUtama}_A4_Landscape`
     .replace(/[^a-zA-Z0-9_\-]/g, '_')
-    .slice(0, 80);
+    .slice(0, 90);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

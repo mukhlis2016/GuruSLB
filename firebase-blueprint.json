@@ -141,6 +141,53 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "rppId", "studentId", "studentName", "rppJudul", "tanggal", "pertemuanKe", "formatifObservasi", "catatanAnekdotal", "analisisTugasSkor", "sumatifNilai", "sumatifKategoriKktp", "sumatifIntervalTindakLanjut", "kondisiSebelum", "kondisiSesudah", "refleksiGuru", "refleksiMurid", "refleksiOrangTua", "rencanaTindakLanjut", "status", "createdAt", "updatedAt"]
+    },
+    "CpTpAtpMappingDoc": {
+      "title": "CpTpAtpMappingDoc",
+      "description": "Dokumen pemetaan CP, TP, dan Alur Tujuan Pembelajaran (ATP) untuk rombongan belajar atau individu PDBK.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "judul": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "namaGuru": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nipGuru": { "type": "string", "maxLength": 40 },
+        "satuanPendidikan": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "tahunPelajaran": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "semesterScope": { "type": "string", "enum": ["Semester 1", "Semester 2", "1 Tahun (Semester 1 & 2)"] },
+        "jenjang": { "type": "string", "enum": ["TKLB", "SDLB", "SMPLB", "SMALB"] },
+        "faseUtama": { "type": "string", "enum": ["Fondasi", "A", "B", "C", "D", "E", "F"] },
+        "mataPelajaran": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "kelasRombel": { "type": "string", "maxLength": 80 },
+        "targetMuridIds": { "type": "array" },
+        "targetMuridRingkasan": { "type": "string", "maxLength": 400 },
+        "catatanPemetaan": { "type": "string", "maxLength": 2000 },
+        "rows": { "type": "array" },
+        "totalJp": { "type": "number" },
+        "status": { "type": "string", "enum": ["draf", "final"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "judul", "namaGuru", "nipGuru", "satuanPendidikan", "tahunPelajaran", "semesterScope", "jenjang", "faseUtama", "mataPelajaran", "kelasRombel", "targetMuridIds", "targetMuridRingkasan", "catatanPemetaan", "rows", "totalJp", "status", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Rekaman daftar hadir harian murid SLB (Hadir, Sakit, Izin, Alpha) beserta catatan kondisi anak dan ringkasan harian.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "bulan": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "kelasRombel": { "type": "string", "maxLength": 80 },
+        "jenjang": { "type": "string", "enum": ["TKLB", "SDLB", "SMPLB", "SMALB", "Lintas Jenjang"] },
+        "namaGuru": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "satuanPendidikan": { "type": "string", "maxLength": 160 },
+        "catatanHarian": { "type": "string", "maxLength": 1000 },
+        "entries": { "type": "array" },
+        "ringkasan": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tanggal", "bulan", "kelasRombel", "jenjang", "namaGuru", "satuanPendidikan", "catatanHarian", "entries", "ringkasan", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -162,11 +209,20 @@
     },
     "/rppDocuments/{rppId}": {
       "schema": { "$ref": "#/entities/RppDocument" },
-      "description": "Dokumen RPP Pembelajaran Mendalam adaptif dan kaidah PPI."
+      "description": "Dokumen Perencanaan Pembelajaran Mendalam adaptif dan kaidah PPI."
     },
     "/assessmentRecords/{recordId}": {
       "schema": { "$ref": "#/entities/AssessmentRecord" },
       "description": "Rekaman asesmen formatif, analisis tugas PPI, asesmen sumatif, dan lembar refleksi."
+    },
+    "/cpTpAtpMappings/{mappingId}": {
+      "schema": { "$ref": "#/entities/CpTpAtpMappingDoc" },
+      "description": "Dokumen pemetaan CP, TP, dan ATP adaptif."
+    },
+    "/attendanceRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daftar hadir harian murid SLB beserta rekapitulasi kehadiran."
     }
   }
 }
+

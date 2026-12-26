@@ -1390,16 +1390,20 @@ function buildFallbackCpTpAtpMapping(
       id: `row_${Date.now()}_${order}`,
       urutanAtp: order,
       kodeAtp: `ATP-${faseUtama}.${order}`,
+      kelasTahap: defaultKelasForFase(cp.fase || faseUtama, 1),
       elemen,
       cpKode: kodeBase,
       cpTeks: cp.teksCp || '',
       faseCp: cp.fase || faseUtama,
-      kompetensi: 'Mengenali dan mengidentifikasi',
-      lingkupMateri: `${elemen}: konsep dasar ${mataPelajaran}`,
-      rumusanTp: `Melalui pengamatan benda nyata, kartu gambar konkret, dan bimbingan bertahap, murid mampu mengenali konsep dasar pada elemen ${elemen} (${shortSnippet}).`,
+      kompetensi: 'Mengenali dan merespons',
+      lingkupMateri: `${elemen}: konsep dasar konkret ${mataPelajaran}`,
+      rumusanTp: `Mengenali dan merespons konsep dasar pada elemen ${elemen} (${shortSnippet}) dengan bantuan benda nyata/gambar konkret.`,
+      alurAtp: `${defaultKelasForFase(cp.fase || faseUtama, 1)} · Tahap ${order}: Mengenali dan merespons konsep dasar ${elemen} secara konkret sebelum melangkah ke penerapan mandiri.`,
       alokasiJp: 4,
       semester: sem,
       dimensiProfilLulusan: ['Komunikasi', 'Kemandirian'],
+      rencanaPpi:
+        'Modifikasi instruksi menjadi 1 langkah singkat, media foto benda nyata berlatar bersih, prompting verbal/fisik bertahap (Bf–Bv–D–P), serta observasi formatif keterlibatan murid.',
       akomodasiPdbk:
         'Instruksi singkat satu langkah, foto benda nyata berlatar bersih, serta pendampingan verbal/demonstrasi sesuai kesiapan murid.',
       rencanaAsesmen:
@@ -1411,16 +1415,20 @@ function buildFallbackCpTpAtpMapping(
       id: `row_${Date.now()}_${order}`,
       urutanAtp: order,
       kodeAtp: `ATP-${faseUtama}.${order}`,
+      kelasTahap: defaultKelasForFase(cp.fase || faseUtama, 2),
       elemen,
       cpKode: kodeBase,
       cpTeks: cp.teksCp || '',
       faseCp: cp.fase || faseUtama,
       kompetensi: 'Mempraktikkan secara fungsional',
       lingkupMateri: `${elemen}: penerapan fungsional sehari-hari`,
-      rumusanTp: `Melalui demonstrasi terstruktur dan latihan berulang, murid mampu mempraktikkan keterampilan fungsional elemen ${elemen} dalam konteks kehidupan sehari-hari.`,
+      rumusanTp: `Mempraktikkan keterampilan fungsional elemen ${elemen} dalam konteks kehidupan sehari-hari secara lisan, tulisan, dan/atau isyarat.`,
+      alurAtp: `${defaultKelasForFase(cp.fase || faseUtama, 2)} · Tahap ${order}: Menerapkan keterampilan fungsional ${elemen} dalam situasi otentik sehari-hari secara bertahap hingga mandiri.`,
       alokasiJp: 6,
       semester: sem,
       dimensiProfilLulusan: ['Kemandirian', 'Penalaran Kritis'],
+      rencanaPpi:
+        'Analisis tugas bertahap, latihan berulang dengan jadwal visual, fleksibilitas waktu & moda respons (lisan/isyarat/menunjuk), asesmen unjuk kerja KKTP 4 tingkat, serta penguatan praktik di rumah bersama orang tua.',
       akomodasiPdbk:
         'Analisis tugas bertahap, pengulangan terstruktur, waktu pengerjaan fleksibel, dan opsi respons lisan/isyarat/menunjuk.',
       rencanaAsesmen:
@@ -1430,11 +1438,32 @@ function buildFallbackCpTpAtpMapping(
   });
 
   return {
-    catatanPemetaan: `Alur Tujuan Pembelajaran (ATP) disusun secara runtut dari pengenalan konkret ke praktik fungsional mandiri bagi ${
+    catatanPemetaan: `Alur Tujuan Pembelajaran (ATP) disusun secara sistematis dari sederhana ke kompleks dan konkret ke fungsional bagi ${
       targetSummary || 'PDBK'
-    } pada mata pelajaran ${mataPelajaran} (Fase ${faseUtama}), selaras dengan Kepka BSKAP No. 046/H/KR/2025 dan prinsip PPI.`,
+    } pada mata pelajaran ${mataPelajaran} (Fase ${faseUtama}), selaras dengan Panduan Pembelajaran Pendidikan Khusus 2025 (Puskurjar), Kepka BSKAP No. 046/H/KR/2025, dan kaidah PPI.`,
     rows,
   };
+}
+
+function defaultKelasForFase(fase: string, stage: 1 | 2): string {
+  switch (fase) {
+    case 'Fondasi':
+      return stage === 1 ? 'TKLB A' : 'TKLB B';
+    case 'A':
+      return stage === 1 ? 'Kelas I' : 'Kelas II';
+    case 'B':
+      return stage === 1 ? 'Kelas III' : 'Kelas IV';
+    case 'C':
+      return stage === 1 ? 'Kelas V' : 'Kelas VI';
+    case 'D':
+      return stage === 1 ? 'Kelas VII' : 'Kelas VIII–IX';
+    case 'E':
+      return 'Kelas X';
+    case 'F':
+      return stage === 1 ? 'Kelas XI' : 'Kelas XII';
+    default:
+      return stage === 1 ? 'Tahap Awal' : 'Tahap Lanjutan';
+  }
 }
 
 app.post('/api/ai/generate-cp-tp-atp', async (req, res) => {
@@ -1488,6 +1517,7 @@ app.post('/api/ai/generate-cp-tp-atp', async (req, res) => {
             properties: {
               urutanAtp: { type: 'number' },
               kodeAtp: { type: 'string' },
+              kelasTahap: { type: 'string' },
               elemen: { type: 'string' },
               cpKode: { type: 'string' },
               cpTeks: { type: 'string' },
@@ -1495,15 +1525,18 @@ app.post('/api/ai/generate-cp-tp-atp', async (req, res) => {
               kompetensi: { type: 'string' },
               lingkupMateri: { type: 'string' },
               rumusanTp: { type: 'string' },
+              alurAtp: { type: 'string' },
               alokasiJp: { type: 'number' },
               semester: { type: 'string' },
               dimensiProfilLulusan: { type: 'array', items: { type: 'string' } },
+              rencanaPpi: { type: 'string' },
               akomodasiPdbk: { type: 'string' },
               rencanaAsesmen: { type: 'string' },
             },
             required: [
               'urutanAtp',
               'kodeAtp',
+              'kelasTahap',
               'elemen',
               'cpKode',
               'cpTeks',
@@ -1511,9 +1544,11 @@ app.post('/api/ai/generate-cp-tp-atp', async (req, res) => {
               'kompetensi',
               'lingkupMateri',
               'rumusanTp',
+              'alurAtp',
               'alokasiJp',
               'semester',
               'dimensiProfilLulusan',
+              'rencanaPpi',
               'akomodasiPdbk',
               'rencanaAsesmen',
             ],
@@ -1530,27 +1565,30 @@ app.post('/api/ai/generate-cp-tp-atp', async (req, res) => {
       )
       .join('\n');
 
-    const prompt = `Anda adalah pakar Kurikulum Pendidikan Khusus (SLB) Indonesia yang menguasai Permendikdasmen No. 13 Tahun 2025, Kepka BSKAP No. 046/H/KR/2025 tentang CP Pendidikan Khusus, Panduan Pembelajaran & Asesmen Revisi 2025, serta Panduan PPI.
+    const prompt = `Anda adalah pakar Kurikulum Pendidikan Khusus (SLB) Indonesia yang menguasai Panduan Mata Pelajaran Pendidikan Khusus (Pusat Kurikulum dan Pembelajaran 2025), Permendikdasmen No. 13 Tahun 2025, Kepka BSKAP No. 046/H/KR/2025 tentang CP Pendidikan Khusus, Pembelajaran Mendalam (Memahami, Mengaplikasi, Merefleksi), serta Panduan PPI.
 
-Tugas: Susun matriks PEMETAAN CP, TP, DAN ATP yang runtut, operasional, dan siap dipakai guru SLB dalam Bahasa Indonesia baku.
+Tugas: Susun matriks PEMETAAN CP, TP, ATP, DAN RENCANA PPI dalam format 8 kolom (No | CP | Elemen | Kompetensi | Materi | TP | ATP | Rencana PPI) yang runtut, operasional, fungsional, dan siap dipakai guru SLB dalam Bahasa Indonesia baku.
 
 KONTEKS PEMETAAN:
 - Mata Pelajaran: ${mataPelajaran || safeCps[0]?.mataPelajaran}
 - Jenjang / Fase Utama: ${jenjang || 'SDLB'} / Fase ${faseUtama || 'A'}
 - Cakupan Semester: ${semesterScope || '1 Tahun (Semester 1 & 2)'}
 - Profil Sasaran Murid/Rombel: ${targetSummary}
-- Catatan Tambahan Guru: ${catatanTambahan || 'Fokus pada kemandirian fungsional sehari-hari dan media konkret'}
+- Catatan Tambahan Guru: ${catatanTambahan || 'Fokus pada kemandirian fungsional sehari-hari, media konkret, dan penyesuaian hambatan PDBK'}
 
 DAFTAR CAPAIAN PEMBELAJARAN (CP) YANG DIPETAKAN:
 ${cpBlock}
 
-KAIDAH WAJIB:
-1. Turunkan setiap CP di atas menjadi 2 sampai 3 Tujuan Pembelajaran (TP) yang diurutkan secara logis dari konkret/mudah ke aplikatif/mandiri sebagai Alur Tujuan Pembelajaran (ATP).
-2. Nilai "semester" HARUS "1" atau "2" sesuai Cakupan Semester (${semesterScope}).
-3. Nilai "faseCp" HARUS sesuai kode fase CP aslinya (Fondasi, A, B, C, D, E, atau F).
-4. Nilai "alokasiJp" berupa angka realistis antara 2 sampai 12 JP per TP.
-5. Setiap rumusanTp memuat Kompetensi + Lingkup Materi + Akomodasi Layanan/Media Konkret.
-6. Nilai "dimensiProfilLulusan" pilih 1-2 dari: Keimanan dan Ketakwaan terhadap Tuhan YME, Kewargaan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi.`;
+KAIDAH WAJIB (MENGACU PANDUAN PUSKURJAR 2025):
+1. Turunkan setiap CP per Elemen menjadi 2 sampai 3 Tujuan Pembelajaran (TP) yang ringkas, jelas, dan langsung terukur dari kompetensi & materi CP (contoh gaya Puskurjar 2025: "Menerapkan pra-membaca (memegang buku, jarak mata, membalik buku)", "Merespons perintah/arahan sederhana", "Memahami isi teks aural/visual").
+2. Kolom "kompetensi" berisi kata kerja operasional kemampuan inti dari CP (mis. "Merespons dan memahami", "Menerapkan dan mempraktikkan").
+3. Kolom "lingkupMateri" berisi konten/materi esensial konkret dari CP (mis. "Perintah/arahan sederhana, teks aural & visual").
+4. Kolom "kelasTahap" mengelompokkan tahapan kelas dalam fase (Fase A: Kelas I / Kelas II; Fase B: Kelas III / Kelas IV; Fase C: Kelas V / Kelas VI; Fase D: Kelas VII / Kelas VIII / Kelas IX; Fase E: Kelas X; Fase F: Kelas XI / Kelas XII; Fondasi: TKLB A / TKLB B).
+5. Kolom "alurAtp" menyusun urutan Alur Tujuan Pembelajaran (ATP) secara logis lintas elemen — dari sederhana ke kompleks, konkret ke abstrak, atau hierarkis — menuliskan posisi urutan belajar dan tahapan pembelajarannya (contoh: "Kelas I · Urutan 1: Menerapkan pra-membaca sebagai prasyarat sebelum membaca kata sederhana").
+6. Urutkan seluruh array "rows" sesuai progresi logis ATP dari urutan 1 sampai akhir (bukan sekadar dikelompokkan mentah per elemen jika secara pedagogis lintas elemen lebih runtut).
+7. Kolom "rencanaPpi" berisi rencana Program Pembelajaran Individual yang operasional: modifikasi/akomodasi layanan sesuai hambatan murid, media nyata/asistif (kartu gambar, benda konkret, isyarat/AAC/braille bila relevan), strategi bimbingan/prompting bertahap (Bf–Bv–D–P), asesmen fungsional/KKTP, serta peran orang tua/tim MDT.
+8. Nilai "semester" HARUS "1" atau "2" sesuai Cakupan Semester (${semesterScope}), "faseCp" sesuai fase CP asli (Fondasi/A/B/C/D/E/F), dan "alokasiJp" antara 2 sampai 12 JP.
+9. Nilai "dimensiProfilLulusan" pilih 1-2 dari: Keimanan dan Ketakwaan terhadap Tuhan YME, Kewargaan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi.`;
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
@@ -1579,27 +1617,42 @@ KAIDAH WAJIB:
 
     const parsed = JSON.parse(text);
     const normalizedRows = (Array.isArray(parsed.rows) ? parsed.rows : []).map(
-      (r: any, idx: number) => ({
-        id: `row_${Date.now()}_${idx + 1}`,
-        urutanAtp: idx + 1,
-        kodeAtp: r.kodeAtp || `ATP-${faseUtama || 'A'}.${idx + 1}`,
-        elemen: r.elemen || safeCps[0]?.elemen || 'Elemen',
-        cpKode: r.cpKode || safeCps[0]?.kode || '',
-        cpTeks: r.cpTeks || safeCps[0]?.teksCp || '',
-        faseCp: ['Fondasi', 'A', 'B', 'C', 'D', 'E', 'F'].includes(r.faseCp)
+      (r: any, idx: number) => {
+        const faseRow = ['Fondasi', 'A', 'B', 'C', 'D', 'E', 'F'].includes(r.faseCp)
           ? r.faseCp
-          : faseUtama || 'A',
-        kompetensi: r.kompetensi || '',
-        lingkupMateri: r.lingkupMateri || '',
-        rumusanTp: r.rumusanTp || '',
-        alokasiJp: Math.max(1, Math.min(24, Number(r.alokasiJp) || 4)),
-        semester: r.semester === '2' ? '2' : '1',
-        dimensiProfilLulusan: Array.isArray(r.dimensiProfilLulusan)
-          ? r.dimensiProfilLulusan.slice(0, 3)
-          : ['Kemandirian'],
-        akomodasiPdbk: r.akomodasiPdbk || '',
-        rencanaAsesmen: r.rencanaAsesmen || '',
-      })
+          : faseUtama || 'A';
+        const kelasTahap =
+          r.kelasTahap || defaultKelasForFase(faseRow, idx < Math.ceil((parsed.rows?.length || 2) / 2) ? 1 : 2);
+        const rumusanTp = r.rumusanTp || '';
+        const akomodasi = r.akomodasiPdbk || '';
+        const asesmen = r.rencanaAsesmen || '';
+        const rencanaPpi =
+          r.rencanaPpi ||
+          [akomodasi, asesmen ? `Asesmen: ${asesmen}` : ''].filter(Boolean).join(' ');
+
+        return {
+          id: `row_${Date.now()}_${idx + 1}`,
+          urutanAtp: idx + 1,
+          kodeAtp: r.kodeAtp || `ATP-${faseRow}.${idx + 1}`,
+          kelasTahap,
+          elemen: r.elemen || safeCps[0]?.elemen || 'Elemen',
+          cpKode: r.cpKode || safeCps[0]?.kode || '',
+          cpTeks: r.cpTeks || safeCps[0]?.teksCp || '',
+          faseCp: faseRow,
+          kompetensi: r.kompetensi || '',
+          lingkupMateri: r.lingkupMateri || '',
+          rumusanTp,
+          alurAtp: r.alurAtp || `${kelasTahap} · Urutan ${idx + 1}: ${rumusanTp}`,
+          alokasiJp: Math.max(1, Math.min(24, Number(r.alokasiJp) || 4)),
+          semester: r.semester === '2' ? '2' : '1',
+          dimensiProfilLulusan: Array.isArray(r.dimensiProfilLulusan)
+            ? r.dimensiProfilLulusan.slice(0, 3)
+            : ['Kemandirian'],
+          rencanaPpi,
+          akomodasiPdbk: akomodasi || rencanaPpi,
+          rencanaAsesmen: asesmen || 'Observasi formatif skala PPI & unjuk kerja rubrik KKTP.',
+        };
+      }
     );
 
     res.json({

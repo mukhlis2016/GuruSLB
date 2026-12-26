@@ -19,11 +19,13 @@ import {
 export type NavSection =
   | 'beranda'
   | 'murid'
+  | 'daftar-hadir'
   | 'cp-tp'
   | 'pemetaan-atp'
   | 'rpp'
   | 'asesmen'
   | 'refleksi'
+  | 'laporan-perkembangan'
   | 'profil'
   | 'admin';
 
@@ -112,6 +114,12 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
           >
             {students.length === 0 ? 'Tambah Profil Murid' : 'Susun Perencanaan Pembelajaran'}
             <ArrowRight className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => onNavigate('daftar-hadir')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
+          >
+            Daftar Hadir Murid
           </button>
           <button
             onClick={() => onNavigate('pemetaan-atp')}
