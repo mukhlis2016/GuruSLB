@@ -13,7 +13,14 @@ import {
   Sparkles,
   UserCheck,
 } from 'lucide-react';
-import { signInWithGoogle, signOutUser } from '../firebase';
+import {
+  formatAuthErrorMessage,
+  isRedirectSignInPending,
+  isStandalonePwa,
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+  signOutUser,
+} from '../firebase';
 import { buildHelpDeskWhatsAppUrl } from './HelpDeskFloat';
 import { PWAInstallBanner } from './PWAInstallPrompt';
 
@@ -29,6 +36,7 @@ interface AuthGateProps {
   user: User | null;
   gateStatus: AuthGateStatus;
   accessDeniedReason: string | null;
+  initialLoginError?: string | null;
   authLoading: boolean;
   onRetryCheck: () => void;
   onVerifyAccessCode: (code: string) => Promise<string | null>;
@@ -38,27 +46,48 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   user,
   gateStatus,
   accessDeniedReason,
+  initialLoginError,
   authLoading,
   onRetryCheck,
   onVerifyAccessCode,
 }) => {
   const [signingIn, setSigningIn] = useState(false);
+  const [redirectingIn, setRedirectingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [accessCodeInput, setAccessCodeInput] = useState('');
   const [verifyingCode, setVerifyingCode] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
 
+  const standalonePwa = isStandalonePwa();
+  const displayedLoginError = loginError || initialLoginError || null;
+
   const handleLogin = async () => {
     setSigningIn(true);
     setLoginError(null);
     try {
-      await signInWithGoogle();
-    } catch (err: any) {
-      if (err?.code !== 'auth/popup-closed-by-user') {
-        setLoginError('Gagal masuk dengan akun Google. Silakan coba kembali.');
+      const { redirected } = await signInWithGoogle();
+      if (redirected) {
+        setRedirectingIn(true);
+      }
+    } catch (err: unknown) {
+      const msg = formatAuthErrorMessage(err, standalonePwa);
+      if (msg) {
+        setLoginError(msg);
       }
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  const handleRedirectLogin = async () => {
+    setRedirectingIn(true);
+    setLoginError(null);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err: unknown) {
+      setRedirectingIn(false);
+      const msg = formatAuthErrorMessage(err, standalonePwa);
+      setLoginError(msg || 'Gagal mengalihkan ke halaman masuk Google. Silakan coba kembali.');
     }
   };
 
@@ -81,12 +110,16 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     }
   };
 
-  if (authLoading) {
+  if (authLoading || isRedirectSignInPending()) {
     return (
       <div className="min-h-dvh bg-[#F7F8F6] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <div className="w-9 h-9 border-2 border-[#0F6E56] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm text-[#4B5B55]">Memeriksa status akun dan hak akses guru SLB...</p>
+          <p className="text-sm text-[#4B5B55]">
+            {isRedirectSignInPending()
+              ? 'Menyelesaikan proses masuk akun Google...'
+              : 'Memeriksa status akun dan hak akses guru SLB...'}
+          </p>
         </div>
       </div>
     );
@@ -427,18 +460,19 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               Masuk menggunakan akun Google Anda. Akun baru otomatis tercatat sebagai calon pengguna hingga diaktifkan oleh <strong>Admin Sahabat Guru SLB</strong> dan memperoleh Kode Akses.
             </p>
 
-            {loginError && (
-              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-                {loginError}
+            {displayedLoginError && (
+              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
+                {displayedLoginError}
               </div>
             )}
 
             <button
+              type="button"
               onClick={handleLogin}
-              disabled={signingIn}
+              disabled={signingIn || redirectingIn}
               className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 sm:py-3 rounded-xl bg-[#0F6E56] text-white text-xs sm:text-sm font-semibold hover:bg-[#0B5542] disabled:opacity-60 transition-colors cursor-pointer"
             >
-              {signingIn ? (
+              {signingIn || redirectingIn ? (
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
               ) : (
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -449,9 +483,29 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 </svg>
               )}
               <span className="truncate">
-                {signingIn ? 'Membuka jendela masuk...' : 'Masuk dengan Akun Google Sekolah'}
+                {redirectingIn
+                  ? 'Mengalihkan ke Google...'
+                  : signingIn
+                    ? 'Membuka jendela masuk...'
+                    : 'Masuk dengan Akun Google Sekolah'}
               </span>
             </button>
+
+            {(standalonePwa || Boolean(displayedLoginError)) && (
+              <div className="mt-3 pt-3 border-t border-[#E6ECE9] space-y-2">
+                <button
+                  type="button"
+                  onClick={handleRedirectLogin}
+                  disabled={signingIn || redirectingIn}
+                  className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-[#BFDCD2] bg-[#F4FAF7] text-[#0F6E56] text-xs font-semibold hover:bg-[#E7F4EE] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  Masuk Mode Redirect (Khusus Aplikasi Terinstall / HP / PID)
+                </button>
+                <p className="text-[11px] text-[#5C6D67] leading-snug text-center">
+                  Gunakan opsi ini jika jendela masuk Google tidak muncul atau tertutup otomatis di HP, Tablet, atau PID.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>

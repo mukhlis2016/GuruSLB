@@ -31,7 +31,14 @@ import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallPromp
 import { RppModule } from './components/RppModule';
 import { StudentsModule } from './components/StudentsModule';
 import { TeacherProfileModule } from './components/TeacherProfileModule';
-import { auth, signOutUser, SUPER_ADMIN_EMAIL } from './firebase';
+import {
+  auth,
+  formatAuthErrorMessage,
+  isStandalonePwa,
+  resolveGoogleRedirectResult,
+  signOutUser,
+  SUPER_ADMIN_EMAIL,
+} from './firebase';
 import {
   ADMIN_TEACHER_PAGE_SIZE,
   DEFAULT_PAGE_SIZE,
@@ -69,6 +76,7 @@ function MainApp() {
   const [adminScope, setAdminScope] = useState<'mine' | 'all'>('mine');
   const [gateStatus, setGateStatus] = useState<AuthGateStatus>('signed_out');
   const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
+  const [redirectAuthError, setRedirectAuthError] = useState<string | null>(null);
 
   // Navigation & cross-module handoffs
   const [activeSection, setActiveSection] = useState<NavSection>('beranda');
@@ -525,11 +533,44 @@ function MainApp() {
   );
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
-      verifyUserAccess(firebaseUser);
+    let active = true;
+    let redirectDone = false;
+    let latestUser: User | null | undefined = undefined;
+
+    const finalizeIfReady = () => {
+      if (!active || !redirectDone || latestUser === undefined) return;
+      setUser(latestUser);
+      verifyUserAccess(latestUser);
+    };
+
+    resolveGoogleRedirectResult().then(({ user: redirectUser, error }) => {
+      if (!active) return;
+      redirectDone = true;
+      if (error) {
+        console.error('Google redirect login error:', error);
+        const msg = formatAuthErrorMessage(error, isStandalonePwa());
+        if (msg) setRedirectAuthError(msg);
+      }
+      if (redirectUser) {
+        latestUser = redirectUser;
+        setRedirectAuthError(null);
+      }
+      finalizeIfReady();
     });
-    return unsubscribe;
+
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (!active) return;
+      latestUser = firebaseUser;
+      if (firebaseUser) {
+        setRedirectAuthError(null);
+      }
+      finalizeIfReady();
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [verifyUserAccess]);
 
   const handleRefreshWorkspace = useCallback(async () => {
@@ -544,6 +585,7 @@ function MainApp() {
         user={user}
         gateStatus={gateStatus}
         accessDeniedReason={accessDeniedReason}
+        initialLoginError={redirectAuthError}
         authLoading={authLoading}
         onRetryCheck={() => verifyUserAccess(user)}
         onVerifyAccessCode={handleVerifyAccessCode}
