@@ -93,37 +93,42 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
   ];
 
   return (
-    <div className="space-y-8">
-      {/* Greeting Header */}
-      <div className="bg-[#102A24] text-white rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="max-w-2xl">
-          <p className="text-xs uppercase tracking-[0.15em] text-[#8CD3BE] font-medium mb-2">
-            Ruang Kerja Pembelajaran Khusus · {isAdmin ? 'Admin Sahabat Guru SLB & Guru' : 'Guru SLB Terdaftar'}
+    <div className="space-y-6">
+      {/* Greeting Header — stacked cleanly so text never gets squeezed by action buttons */}
+      <div className="bg-[#102A24] text-white rounded-2xl p-6 sm:p-7 space-y-5">
+        <div className="max-w-3xl space-y-2">
+          <p className="text-[11px] uppercase tracking-[0.16em] text-[#8CD3BE] font-semibold">
+            Ruang Kerja Pembelajaran Khusus ·{' '}
+            {isAdmin ? 'Admin Sahabat Guru SLB & Guru' : 'Guru SLB Terdaftar'}
           </p>
           <h2 className="text-2xl sm:text-3xl font-semibold leading-tight text-white">
             Selamat datang, {teacherName}
           </h2>
-          <p className="text-sm text-[#C8DAD4] mt-2 leading-relaxed">
-            Seluruh alur perencanaan di sini diselaraskan dengan Permendikdasmen No. 13/2025, Kepka BSKAP No. 046/H/KR/2025 (CP Diksus), Panduan Pembelajaran &amp; Asesmen 2025, serta Panduan Pelaksanaan PPI.
+          <p className="text-sm text-[#C8DAD4] leading-relaxed">
+            Seluruh alur perencanaan diselaraskan dengan Permendikdasmen No. 13/2025, Kepka BSKAP No. 046/H/KR/2025 (CP Diksus), Panduan Pembelajaran &amp; Asesmen 2025, serta Panduan Pelaksanaan PPI.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2.5 shrink-0">
+
+        <div className="flex flex-wrap items-center gap-2.5 pt-4 border-t border-white/10">
           <button
+            type="button"
             onClick={() => onNavigate(students.length === 0 ? 'murid' : 'rpp')}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F6E56] text-white text-sm font-semibold hover:bg-[#138568] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F6E56] text-white text-xs sm:text-sm font-semibold hover:bg-[#138568] transition-colors cursor-pointer"
           >
             {students.length === 0 ? 'Tambah Profil Murid' : 'Susun Perencanaan Pembelajaran'}
             <ArrowRight className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => onNavigate('daftar-hadir')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
           >
             Daftar Hadir Murid
           </button>
           <button
+            type="button"
             onClick={() => onNavigate('pemetaan-atp')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
           >
             Pemetaan CP, TP &amp; ATP
           </button>
@@ -131,66 +136,103 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
       </div>
 
       {/* 4 Clean Summary Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#DCE2DE] rounded-xl p-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <button
+          type="button"
+          onClick={() => onNavigate('murid')}
+          className="text-left bg-white border border-[#DCE2DE] rounded-xl p-4 sm:p-5 hover:border-[#0F6E56] transition-colors cursor-pointer"
+        >
           <div className="flex items-center justify-between text-[#5C6D67] mb-2">
             <span className="text-xs font-medium">Profil PDBK</span>
             <Users className="w-4 h-4 text-[#0F6E56]" />
           </div>
-          <p className="text-3xl font-semibold text-[#17211E] tabular-nums">{students.length}</p>
+          <p className="text-2xl sm:text-3xl font-semibold text-[#17211E] tabular-nums">
+            {students.length}
+          </p>
           <p className="text-xs text-[#64756F] mt-1">Asesmen fungsional tersimpan</p>
-        </div>
+        </button>
 
-        <div className="bg-white border border-[#DCE2DE] rounded-xl p-5">
+        <button
+          type="button"
+          onClick={() => onNavigate('cp-tp')}
+          className="text-left bg-white border border-[#DCE2DE] rounded-xl p-4 sm:p-5 hover:border-[#0F6E56] transition-colors cursor-pointer"
+        >
           <div className="flex items-center justify-between text-[#5C6D67] mb-2">
             <span className="text-xs font-medium">Paket TP / ATP</span>
             <BookOpen className="w-4 h-4 text-[#0F6E56]" />
           </div>
-          <p className="text-3xl font-semibold text-[#17211E] tabular-nums">{tpDocs.length}</p>
+          <p className="text-2xl sm:text-3xl font-semibold text-[#17211E] tabular-nums">
+            {tpDocs.length}
+          </p>
           <p className="text-xs text-[#64756F] mt-1">Turunan CP Diksus 2025</p>
-        </div>
+        </button>
 
-        <div className="bg-white border border-[#DCE2DE] rounded-xl p-5">
+        <button
+          type="button"
+          onClick={() => onNavigate('rpp')}
+          className="text-left bg-white border border-[#DCE2DE] rounded-xl p-4 sm:p-5 hover:border-[#0F6E56] transition-colors cursor-pointer"
+        >
           <div className="flex items-center justify-between text-[#5C6D67] mb-2">
-            <span className="text-xs font-medium">Perencanaan Pembelajaran &amp; PPI</span>
+            <span className="text-xs font-medium">Perencanaan &amp; PPI</span>
             <FileText className="w-4 h-4 text-[#0F6E56]" />
           </div>
-          <p className="text-3xl font-semibold text-[#17211E] tabular-nums">{rppDocs.length}</p>
+          <p className="text-2xl sm:text-3xl font-semibold text-[#17211E] tabular-nums">
+            {rppDocs.length}
+          </p>
           <p className="text-xs text-[#64756F] mt-1">Dilengkapi foto gambar nyata</p>
-        </div>
+        </button>
 
-        <div className="bg-white border border-[#DCE2DE] rounded-xl p-5">
+        <button
+          type="button"
+          onClick={() => onNavigate('asesmen')}
+          className="text-left bg-white border border-[#DCE2DE] rounded-xl p-4 sm:p-5 hover:border-[#0F6E56] transition-colors cursor-pointer"
+        >
           <div className="flex items-center justify-between text-[#5C6D67] mb-2">
             <span className="text-xs font-medium">Asesmen &amp; Refleksi</span>
             <ClipboardCheck className="w-4 h-4 text-[#0F6E56]" />
           </div>
-          <p className="text-3xl font-semibold text-[#17211E] tabular-nums">{records.length}</p>
+          <p className="text-2xl sm:text-3xl font-semibold text-[#17211E] tabular-nums">
+            {records.length}
+          </p>
           <p className="text-xs text-[#64756F] mt-1">Formatif, sumatif &amp; refleksi</p>
-        </div>
+        </button>
       </div>
 
-      {/* 5-Stage Guided Workflow */}
-      <div className="space-y-3">
-        <h3 className="text-lg font-semibold text-[#17211E]">
-          Alur Kerja Perencanaan Pembelajaran SLB
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+      {/* Vertical 5-Stage Guided Workflow — crisp, readable top-to-bottom rows */}
+      <div className="bg-white border border-[#DCE2DE] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div>
+          <h3 className="text-base sm:text-lg font-semibold text-[#17211E]">
+            Alur Kerja Perencanaan Pembelajaran SLB
+          </h3>
+          <p className="text-xs text-[#5C6D67] mt-0.5">
+            Ikuti tahapan berurutan dari atas ke bawah untuk menyusun perangkat ajar adaptif berbasis PPI.
+          </p>
+        </div>
+
+        <div className="divide-y divide-[#E8EEEC] border border-[#E2E8E5] rounded-xl overflow-hidden">
           {workflowSteps.map((st) => (
             <button
               key={st.no}
+              type="button"
               onClick={() => onNavigate(st.section)}
-              className="text-left bg-white border border-[#DCE2DE] rounded-xl p-4 hover:border-[#0F6E56] transition-colors flex flex-col justify-between gap-4 cursor-pointer group"
+              className="w-full text-left bg-white hover:bg-[#F7FAF8] px-4 py-3.5 sm:px-5 sm:py-4 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer group"
             >
-              <div>
-                <span className="text-xs font-mono font-semibold text-[#0F6E56]">{st.no}</span>
-                <h4 className="text-sm font-semibold text-[#17211E] mt-1 group-hover:text-[#0F6E56]">
-                  {st.title}
-                </h4>
-                <p className="text-xs text-[#556660] mt-1 leading-relaxed">{st.desc}</p>
+              <div className="flex items-start gap-3.5 min-w-0">
+                <span className="w-8 h-8 rounded-lg bg-[#EEF6F3] border border-[#CFE4DC] text-[#0F6E56] text-xs font-mono font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  {st.no}
+                </span>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-semibold text-[#17211E] group-hover:text-[#0F6E56] transition-colors">
+                    {st.title}
+                  </h4>
+                  <p className="text-xs text-[#556660] mt-0.5 leading-relaxed">
+                    {st.desc}
+                  </p>
+                </div>
               </div>
-              <span className="text-xs font-semibold text-[#0F6E56] inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F6E56] px-3 py-1.5 rounded-lg bg-[#F2F7F5] group-hover:bg-[#0F6E56] group-hover:text-white transition-colors shrink-0 self-start sm:self-center ml-11 sm:ml-0">
                 {st.cta}
-                <ArrowRight className="w-3 h-3" />
+                <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </button>
           ))}
@@ -198,7 +240,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
       </div>
 
       {/* Real-World Visual Media Preview */}
-      <div className="bg-white border border-[#DCE2DE] rounded-2xl p-6 space-y-4">
+      <div className="bg-white border border-[#DCE2DE] rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-[#17211E] flex items-center gap-2">
@@ -210,6 +252,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             </p>
           </div>
           <button
+            type="button"
             onClick={() => onNavigate('rpp')}
             className="text-xs font-semibold text-[#0F6E56] hover:underline cursor-pointer"
           >
@@ -250,6 +293,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={() => onNavigate('asesmen')}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#102A24] text-white text-xs font-semibold hover:bg-[#1A4239] cursor-pointer shrink-0"
           >
