@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sgBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#138568" />
+      <stop offset="55%" stop-color="#0F6E56" />
+      <stop offset="100%" stop-color="#0A4C3C" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" ry="112" fill="url(#sgBg)" />
+  <rect x="28" y="28" width="456" height="456" rx="88" ry="88" fill="none" stroke="#8CD3BE" stroke-opacity="0.35" stroke-width="6" />
+  <text
+    x="256"
+    y="300"
+    text-anchor="middle"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="224"
+    font-weight="700"
+    letter-spacing="-6"
+    fill="#FFFFFF"
+  >SG</text>
+  <rect x="166" y="346" width="180" height="10" rx="5" fill="#8CD3BE" />
+  <text
+    x="256"
+    y="404"
+    text-anchor="middle"
+    font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    font-size="40"
+    font-weight="700"
+    letter-spacing="8"
+    fill="#D6F1E8"
+  >SLB</text>
+</svg>

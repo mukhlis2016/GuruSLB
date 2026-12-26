@@ -25,7 +25,9 @@ import { DashboardHome, NavSection } from './components/DashboardHome';
 import { DevelopmentReportPlaceholder } from './components/DevelopmentReportPlaceholder';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelpDeskFloat } from './components/HelpDeskFloat';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PemetaanCpTpAtpModule } from './components/PemetaanCpTpAtpModule';
+import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallPrompt';
 import { RppModule } from './components/RppModule';
 import { StudentsModule } from './components/StudentsModule';
 import { TeacherProfileModule } from './components/TeacherProfileModule';
@@ -621,7 +623,8 @@ function MainApp() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => setActiveSection('profil')}
@@ -650,6 +653,9 @@ function MainApp() {
           </div>
         </div>
       </header>
+
+      {/* Device-Aware PWA Install Banner (auto-hidden when already installed) */}
+      <PWAInstallBanner />
 
       {/* Main Layout */}
       <div className="flex-1 max-w-[1400px] w-full mx-auto flex">
@@ -915,6 +921,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <MainApp />
+      <OfflineIndicator />
       <HelpDeskFloat />
     </ErrorBoundary>
   );

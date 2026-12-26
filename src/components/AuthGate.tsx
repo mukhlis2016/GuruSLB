@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { signInWithGoogle, signOutUser } from '../firebase';
 import { buildHelpDeskWhatsAppUrl } from './HelpDeskFloat';
+import { PWAInstallBanner } from './PWAInstallPrompt';
 
 export type AuthGateStatus =
   | 'signed_out'
@@ -346,6 +347,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   // Unauthenticated Landing / Login Split Screen (fits cleanly on laptop viewports without clipping or scrolling)
   return (
     <div className="min-h-dvh w-full max-w-full overflow-x-hidden bg-[#F7F8F6] flex flex-col">
+      <PWAInstallBanner />
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 w-full">
         {/* Left: Editorial Overview */}
         <div className="lg:col-span-7 min-w-0 bg-[#102A24] text-[#F4F7F5] px-5 py-6 sm:px-8 sm:py-8 lg:px-9 xl:px-14 lg:py-6 flex flex-col justify-center">
