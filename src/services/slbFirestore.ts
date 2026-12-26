@@ -1,0 +1,833 @@
+import { User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  DocumentData,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  QueryDocumentSnapshot,
+  serverTimestamp,
+  setDoc,
+  startAfter,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  db,
+  emailToAccessId,
+  handleFirestoreError,
+  OperationType,
+} from '../firebase';
+import {
+  AssessmentRecord,
+  CpTpAtpMappingDoc,
+  RppDocument,
+  Student,
+  TeacherAccess,
+  TeacherProfile,
+  TujuanPembelajaranDoc,
+} from '../types/slb';
+
+export type FirestoreCursor = QueryDocumentSnapshot<DocumentData> | null;
+
+export interface PaginatedResult<T> {
+  items: T[];
+  lastDoc: FirestoreCursor;
+  hasMore: boolean;
+}
+
+export const DEFAULT_PAGE_SIZE = 30;
+export const ADMIN_TEACHER_PAGE_SIZE = 25;
+
+function makeDocId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}
+
+// ==================== USER SESSION & SELF-EDITABLE TEACHER PROFILE ====================
+export async function syncUserSessionProfile(
+  user: User
+): Promise<TeacherProfile> {
+  const path = `users/${user.uid}`;
+  try {
+    const ref = doc(db, 'users', user.uid);
+    const snap = await getDoc(ref);
+    const fallbackDisplayName = (user.displayName || 'Guru SLB').slice(0, 120);
+    const cleanEmail = (user.email || '').toLowerCase().slice(0, 120);
+    const cleanPhoto = (user.photoURL || '').slice(0, 500);
+
+    if (snap.exists()) {
+      const existingData = snap.data() as Partial<TeacherProfile>;
+      await updateDoc(ref, {
+        displayName: fallbackDisplayName,
+        photoURL: cleanPhoto,
+        lastLoginAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        uid: user.uid,
+        displayName: fallbackDisplayName,
+        email: existingData.email || cleanEmail,
+        photoURL: cleanPhoto,
+        verifiedAccessCode:
+          typeof existingData.verifiedAccessCode === 'string'
+            ? existingData.verifiedAccessCode
+            : '',
+        namaLengkap: existingData.namaLengkap || '',
+        nip: existingData.nip || '',
+        jabatan: existingData.jabatan || '',
+        jenjang: existingData.jenjang,
+        satuanPendidikan: existingData.satuanPendidikan || '',
+        kelasDiampu: existingData.kelasDiampu || '',
+        bidangSpesialisasi: existingData.bidangSpesialisasi || '',
+        namaKepalaSekolah: existingData.namaKepalaSekolah || '',
+        nipKepalaSekolah: existingData.nipKepalaSekolah || '',
+        kotaSekolah: existingData.kotaSekolah || '',
+        noTelepon: existingData.noTelepon || '',
+      };
+    } else {
+      await setDoc(ref, {
+        uid: user.uid,
+        displayName: fallbackDisplayName,
+        email: cleanEmail,
+        photoURL: cleanPhoto,
+        lastLoginAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        uid: user.uid,
+        displayName: fallbackDisplayName,
+        email: cleanEmail,
+        photoURL: cleanPhoto,
+        verifiedAccessCode: '',
+      };
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateTeacherProfile(
+  uid: string,
+  patch: Pick<
+    TeacherProfile,
+    | 'namaLengkap'
+    | 'nip'
+    | 'jabatan'
+    | 'jenjang'
+    | 'satuanPendidikan'
+    | 'kelasDiampu'
+    | 'bidangSpesialisasi'
+    | 'namaKepalaSekolah'
+    | 'nipKepalaSekolah'
+    | 'kotaSekolah'
+    | 'noTelepon'
+  >
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    const payload: Record<string, unknown> = {
+      namaLengkap: (patch.namaLengkap || '').trim().slice(0, 120),
+      nip: (patch.nip || '').trim().slice(0, 40),
+      jabatan: (patch.jabatan || '').trim().slice(0, 80),
+      satuanPendidikan: (patch.satuanPendidikan || '').trim().slice(0, 160),
+      kelasDiampu: (patch.kelasDiampu || '').trim().slice(0, 80),
+      bidangSpesialisasi: (patch.bidangSpesialisasi || '').trim().slice(0, 120),
+      namaKepalaSekolah: (patch.namaKepalaSekolah || '').trim().slice(0, 120),
+      nipKepalaSekolah: (patch.nipKepalaSekolah || '').trim().slice(0, 40),
+      kotaSekolah: (patch.kotaSekolah || '').trim().slice(0, 80),
+      noTelepon: (patch.noTelepon || '').trim().slice(0, 30),
+      updatedAt: serverTimestamp(),
+    };
+    if (patch.jenjang) {
+      payload.jenjang = patch.jenjang;
+    }
+    await updateDoc(doc(db, 'users', uid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function verifyTeacherAccessCode(
+  uid: string,
+  inputCode: string
+): Promise<void> {
+  const cleanCode = inputCode.trim().toUpperCase().slice(0, 32);
+  await updateDoc(doc(db, 'users', uid), {
+    verifiedAccessCode: cleanCode,
+    lastLoginAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+// ==================== ADMIN-MANAGED TEACHER ACCESS ====================
+export async function getTeacherAccessByEmail(email: string): Promise<TeacherAccess | null> {
+  const accessId = emailToAccessId(email);
+  const path = `teacherAccess/${accessId}`;
+  try {
+    const snap = await getDoc(doc(db, 'teacherAccess', accessId));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...(snap.data() as Omit<TeacherAccess, 'id'>) };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function registerPendingCandidate(user: User): Promise<TeacherAccess> {
+  const cleanEmail = (user.email || '').trim().toLowerCase().slice(0, 120);
+  const accessId = emailToAccessId(cleanEmail);
+  const path = `teacherAccess/${accessId}`;
+  const fallbackName = cleanEmail.split('@')[0] || 'Calon Guru SLB';
+  const rawName = (user.displayName || '').trim() || fallbackName;
+  const safeName = rawName.length >= 2 ? rawName.slice(0, 120) : 'Calon Guru SLB';
+
+  try {
+    const data = {
+      email: cleanEmail,
+      namaLengkap: safeName,
+      nip: '',
+      jabatan: 'Calon Guru SLB',
+      jenjang: 'SDLB' as const,
+      kodeAkses: '',
+      role: 'guru' as const,
+      status: 'menunggu' as const,
+      createdBy: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'teacherAccess', accessId), data);
+    return { id: accessId, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function listPendingTeacherCandidates(): Promise<TeacherAccess[]> {
+  const path = 'teacherAccess';
+  try {
+    const q = query(
+      collection(db, path),
+      where('status', '==', 'menunggu'),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<TeacherAccess, 'id'>) }))
+      .sort((a, b) => a.namaLengkap.localeCompare(b.namaLengkap));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function listTeacherAccessPage(
+  cursor: FirestoreCursor = null,
+  pageSize: number = ADMIN_TEACHER_PAGE_SIZE
+): Promise<PaginatedResult<TeacherAccess>> {
+  const path = 'teacherAccess';
+  try {
+    const q = cursor
+      ? query(
+          collection(db, path),
+          orderBy('email'),
+          startAfter(cursor),
+          limit(pageSize + 1)
+        )
+      : query(collection(db, path), orderBy('email'), limit(pageSize + 1));
+    const snap = await getDocs(q);
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<TeacherAccess, 'id'>),
+    }));
+    const lastDoc = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
+    return { items, lastDoc, hasMore };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function listTeacherAccess(): Promise<TeacherAccess[]> {
+  const res = await listTeacherAccessPage(null, 100);
+  return res.items.sort((a, b) => a.namaLengkap.localeCompare(b.namaLengkap));
+}
+
+export async function createTeacherAccess(
+  adminUid: string,
+  payload: Omit<TeacherAccess, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>
+): Promise<TeacherAccess> {
+  const cleanEmail = payload.email.trim().toLowerCase();
+  const accessId = emailToAccessId(cleanEmail);
+  const path = `teacherAccess/${accessId}`;
+  try {
+    const data = {
+      email: cleanEmail,
+      namaLengkap: payload.namaLengkap.trim(),
+      nip: payload.nip.trim(),
+      jabatan: payload.jabatan.trim(),
+      jenjang: payload.jenjang,
+      kodeAkses: payload.kodeAkses.trim(),
+      role: payload.role,
+      status: payload.status,
+      createdBy: adminUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'teacherAccess', accessId), data);
+    return { id: accessId, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateTeacherAccess(
+  accessId: string,
+  patch: Partial<Pick<TeacherAccess, 'namaLengkap' | 'nip' | 'jabatan' | 'jenjang' | 'kodeAkses' | 'role' | 'status'>>
+): Promise<void> {
+  const path = `teacherAccess/${accessId}`;
+  try {
+    await updateDoc(doc(db, 'teacherAccess', accessId), {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteTeacherAccess(accessId: string): Promise<void> {
+  const path = `teacherAccess/${accessId}`;
+  try {
+    await deleteDoc(doc(db, 'teacherAccess', accessId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==================== STUDENTS & FUNCTIONAL ASSESSMENT ====================
+export async function listStudentsPage(
+  uid: string,
+  viewAllForAdmin: boolean,
+  cursor: FirestoreCursor = null,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<PaginatedResult<Student>> {
+  const path = 'students';
+  try {
+    const constraints = viewAllForAdmin
+      ? cursor
+        ? [startAfter(cursor), limit(pageSize + 1)]
+        : [limit(pageSize + 1)]
+      : cursor
+      ? [where('ownerId', '==', uid), startAfter(cursor), limit(pageSize + 1)]
+      : [where('ownerId', '==', uid), limit(pageSize + 1)];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Student, 'id'>),
+    }));
+    return {
+      items,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function listStudents(uid: string, isAdmin: boolean): Promise<Student[]> {
+  const res = await listStudentsPage(uid, isAdmin, null, DEFAULT_PAGE_SIZE);
+  return res.items.sort((a, b) => a.namaLengkap.localeCompare(b.namaLengkap));
+}
+
+export async function createStudent(
+  uid: string,
+  payload: Omit<Student, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<Student> {
+  const id = makeDocId('stu');
+  const path = `students/${id}`;
+  try {
+    const data = {
+      ownerId: uid,
+      namaLengkap: payload.namaLengkap.trim(),
+      nisn: payload.nisn.trim(),
+      jenjang: payload.jenjang,
+      kelas: payload.kelas.trim(),
+      usiaKronologis: Number(payload.usiaKronologis) || 8,
+      usiaMental: payload.usiaMental.trim(),
+      faseRekomendasi: payload.faseRekomendasi,
+      hambatanUtama: payload.hambatanUtama,
+      hambatanPenyerta: payload.hambatanPenyerta.trim(),
+      programKhusus: payload.programKhusus.trim(),
+      gayaBelajar: payload.gayaBelajar.trim(),
+      asesmenFungsional: payload.asesmenFungsional,
+      status: payload.status || 'aktif',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'students', id), data);
+    return { id, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateStudent(
+  studentId: string,
+  patch: Omit<Student, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const path = `students/${studentId}`;
+  try {
+    await updateDoc(doc(db, 'students', studentId), {
+      namaLengkap: patch.namaLengkap.trim(),
+      nisn: patch.nisn.trim(),
+      jenjang: patch.jenjang,
+      kelas: patch.kelas.trim(),
+      usiaKronologis: Number(patch.usiaKronologis) || 8,
+      usiaMental: patch.usiaMental.trim(),
+      faseRekomendasi: patch.faseRekomendasi,
+      hambatanUtama: patch.hambatanUtama,
+      hambatanPenyerta: patch.hambatanPenyerta.trim(),
+      programKhusus: patch.programKhusus.trim(),
+      gayaBelajar: patch.gayaBelajar.trim(),
+      asesmenFungsional: patch.asesmenFungsional,
+      status: patch.status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStudent(studentId: string): Promise<void> {
+  const path = `students/${studentId}`;
+  try {
+    await deleteDoc(doc(db, 'students', studentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==================== TUJUAN PEMBELAJARAN (TP / ATP) ====================
+export async function listTpDocsPage(
+  uid: string,
+  viewAllForAdmin: boolean,
+  cursor: FirestoreCursor = null,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<PaginatedResult<TujuanPembelajaranDoc>> {
+  const path = 'tujuanPembelajaran';
+  try {
+    const constraints = viewAllForAdmin
+      ? cursor
+        ? [startAfter(cursor), limit(pageSize + 1)]
+        : [limit(pageSize + 1)]
+      : cursor
+      ? [where('ownerId', '==', uid), startAfter(cursor), limit(pageSize + 1)]
+      : [where('ownerId', '==', uid), limit(pageSize + 1)];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<TujuanPembelajaranDoc, 'id'>),
+    }));
+    return {
+      items,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function listTpDocs(uid: string, isAdmin: boolean): Promise<TujuanPembelajaranDoc[]> {
+  const res = await listTpDocsPage(uid, isAdmin, null, DEFAULT_PAGE_SIZE);
+  return res.items;
+}
+
+export async function createTpDoc(
+  uid: string,
+  payload: Omit<TujuanPembelajaranDoc, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<TujuanPembelajaranDoc> {
+  const id = makeDocId('tp');
+  const path = `tujuanPembelajaran/${id}`;
+  try {
+    const data = {
+      ownerId: uid,
+      studentId: payload.studentId,
+      studentName: payload.studentName,
+      jenjang: payload.jenjang,
+      fase: payload.fase,
+      mataPelajaran: payload.mataPelajaran,
+      elemen: payload.elemen,
+      lintasFase: Boolean(payload.lintasFase),
+      cpKode: payload.cpKode,
+      cpTeks: payload.cpTeks,
+      alternatifPerumusan: payload.alternatifPerumusan,
+      daftarTp: payload.daftarTp,
+      catatanAdaptasi: payload.catatanAdaptasi,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'tujuanPembelajaran', id), data);
+    return { id, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteTpDoc(tpId: string): Promise<void> {
+  const path = `tujuanPembelajaran/${tpId}`;
+  try {
+    await deleteDoc(doc(db, 'tujuanPembelajaran', tpId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==================== RPP PEMBELAJARAN MENDALAM & PPI ====================
+export async function listRppDocsPage(
+  uid: string,
+  viewAllForAdmin: boolean,
+  cursor: FirestoreCursor = null,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<PaginatedResult<RppDocument>> {
+  const path = 'rppDocuments';
+  try {
+    const constraints = viewAllForAdmin
+      ? cursor
+        ? [startAfter(cursor), limit(pageSize + 1)]
+        : [limit(pageSize + 1)]
+      : cursor
+      ? [where('ownerId', '==', uid), startAfter(cursor), limit(pageSize + 1)]
+      : [where('ownerId', '==', uid), limit(pageSize + 1)];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<RppDocument, 'id'>),
+    }));
+    return {
+      items,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function listRppDocs(uid: string, isAdmin: boolean): Promise<RppDocument[]> {
+  const res = await listRppDocsPage(uid, isAdmin, null, DEFAULT_PAGE_SIZE);
+  return res.items;
+}
+
+export async function createRppDoc(
+  uid: string,
+  payload: Omit<RppDocument, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<RppDocument> {
+  const id = makeDocId('rpp');
+  const path = `rppDocuments/${id}`;
+  try {
+    const data: Record<string, unknown> = {
+      ownerId: uid,
+      studentId: payload.studentId,
+      tpId: payload.tpId || '',
+      judul: payload.judul.slice(0, 240),
+      namaGuru: payload.namaGuru.slice(0, 120),
+      satuanPendidikan: payload.satuanPendidikan.slice(0, 160),
+      studentName: payload.studentName.slice(0, 120),
+      hambatanUtama: payload.hambatanUtama.slice(0, 100),
+      jenjang: payload.jenjang,
+      fase: payload.fase,
+      mataPelajaran: payload.mataPelajaran.slice(0, 120),
+      elemen: payload.elemen.slice(0, 160),
+      alokasiWaktu: payload.alokasiWaktu.slice(0, 100),
+      dimensiProfilLulusan: payload.dimensiProfilLulusan.slice(0, 8),
+      identifikasi: payload.identifikasi,
+      desainPembelajaran: payload.desainPembelajaran,
+      pengalamanBelajar: payload.pengalamanBelajar,
+      mediaGambarNyata: payload.mediaGambarNyata.slice(0, 6),
+      analisisTugasPpi: payload.analisisTugasPpi.slice(0, 15),
+      asesmen: payload.asesmen,
+      refleksiTemplate: payload.refleksiTemplate,
+      status: payload.status || 'siap',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (payload.formatMode) {
+      data.formatMode = payload.formatMode;
+    }
+    if (payload.studentIds && payload.studentIds.length > 0) {
+      data.studentIds = payload.studentIds.slice(0, 8);
+    }
+    if (payload.profilMuridRombel && payload.profilMuridRombel.length > 0) {
+      data.profilMuridRombel = payload.profilMuridRombel.slice(0, 8);
+    }
+    await setDoc(doc(db, 'rppDocuments', id), data);
+    return { id, ...(data as Omit<RppDocument, 'id'>) };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateRppDoc(
+  rppId: string,
+  patch: Partial<Omit<RppDocument, 'id' | 'ownerId' | 'studentId' | 'createdAt' | 'updatedAt'>>
+): Promise<void> {
+  const path = `rppDocuments/${rppId}`;
+  try {
+    await updateDoc(doc(db, 'rppDocuments', rppId), {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteRppDoc(rppId: string): Promise<void> {
+  const path = `rppDocuments/${rppId}`;
+  try {
+    await deleteDoc(doc(db, 'rppDocuments', rppId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==================== ASSESSMENT RECORDS & REFLECTIONS ====================
+export async function listAssessmentRecordsPage(
+  uid: string,
+  viewAllForAdmin: boolean,
+  cursor: FirestoreCursor = null,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<PaginatedResult<AssessmentRecord>> {
+  const path = 'assessmentRecords';
+  try {
+    const constraints = viewAllForAdmin
+      ? cursor
+        ? [startAfter(cursor), limit(pageSize + 1)]
+        : [limit(pageSize + 1)]
+      : cursor
+      ? [where('ownerId', '==', uid), startAfter(cursor), limit(pageSize + 1)]
+      : [where('ownerId', '==', uid), limit(pageSize + 1)];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<AssessmentRecord, 'id'>),
+    }));
+    return {
+      items,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function listAssessmentRecords(uid: string, isAdmin: boolean): Promise<AssessmentRecord[]> {
+  const res = await listAssessmentRecordsPage(uid, isAdmin, null, DEFAULT_PAGE_SIZE);
+  return res.items;
+}
+
+export async function createAssessmentRecord(
+  uid: string,
+  payload: Omit<AssessmentRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<AssessmentRecord> {
+  const id = makeDocId('asm');
+  const path = `assessmentRecords/${id}`;
+  try {
+    const data = {
+      ownerId: uid,
+      rppId: payload.rppId,
+      studentId: payload.studentId,
+      studentName: payload.studentName.slice(0, 120),
+      rppJudul: payload.rppJudul.slice(0, 240),
+      tanggal: payload.tanggal.slice(0, 30),
+      pertemuanKe: Number(payload.pertemuanKe) || 1,
+      formatifObservasi: payload.formatifObservasi.slice(0, 25),
+      catatanAnekdotal: payload.catatanAnekdotal.slice(0, 3000),
+      analisisTugasSkor: payload.analisisTugasSkor.slice(0, 20),
+      sumatifNilai: Math.max(0, Math.min(100, Number(payload.sumatifNilai) || 0)),
+      sumatifKategoriKktp: payload.sumatifKategoriKktp.slice(0, 80),
+      sumatifIntervalTindakLanjut: payload.sumatifIntervalTindakLanjut.slice(0, 800),
+      kondisiSebelum: payload.kondisiSebelum.slice(0, 1500),
+      kondisiSesudah: payload.kondisiSesudah.slice(0, 1500),
+      refleksiGuru: payload.refleksiGuru.slice(0, 10),
+      refleksiMurid: payload.refleksiMurid,
+      refleksiOrangTua: payload.refleksiOrangTua.slice(0, 2000),
+      rencanaTindakLanjut: payload.rencanaTindakLanjut.slice(0, 2000),
+      status: payload.status || 'proses',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'assessmentRecords', id), data);
+    return { id, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAssessmentRecord(
+  recordId: string,
+  patch: Partial<Omit<AssessmentRecord, 'id' | 'ownerId' | 'rppId' | 'studentId' | 'createdAt' | 'updatedAt'>>
+): Promise<void> {
+  const path = `assessmentRecords/${recordId}`;
+  try {
+    await updateDoc(doc(db, 'assessmentRecords', recordId), {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAssessmentRecord(recordId: string): Promise<void> {
+  const path = `assessmentRecords/${recordId}`;
+  try {
+    await deleteDoc(doc(db, 'assessmentRecords', recordId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==================== PEMETAAN CP, TP, DAN ATP ====================
+export async function listCpTpAtpMappingsPage(
+  uid: string,
+  viewAllForAdmin: boolean,
+  cursor: FirestoreCursor = null,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<PaginatedResult<CpTpAtpMappingDoc>> {
+  const path = 'cpTpAtpMappings';
+  try {
+    const constraints = viewAllForAdmin
+      ? cursor
+        ? [startAfter(cursor), limit(pageSize + 1)]
+        : [limit(pageSize + 1)]
+      : cursor
+      ? [where('ownerId', '==', uid), startAfter(cursor), limit(pageSize + 1)]
+      : [where('ownerId', '==', uid), limit(pageSize + 1)];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CpTpAtpMappingDoc, 'id'>),
+    }));
+    return {
+      items,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function listCpTpAtpMappings(
+  uid: string,
+  isAdmin: boolean
+): Promise<CpTpAtpMappingDoc[]> {
+  const res = await listCpTpAtpMappingsPage(uid, isAdmin, null, DEFAULT_PAGE_SIZE);
+  return res.items;
+}
+
+export async function createCpTpAtpMapping(
+  uid: string,
+  payload: Omit<CpTpAtpMappingDoc, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<CpTpAtpMappingDoc> {
+  const id = makeDocId('map');
+  const path = `cpTpAtpMappings/${id}`;
+  try {
+    const safeRows = payload.rows.slice(0, 40).map((row, idx) => ({
+      ...row,
+      urutanAtp: idx + 1,
+      alokasiJp: Math.max(1, Math.min(40, Number(row.alokasiJp) || 2)),
+    }));
+    const computedTotalJp = safeRows.reduce((sum, r) => sum + (Number(r.alokasiJp) || 0), 0);
+
+    const data = {
+      ownerId: uid,
+      judul: payload.judul.trim().slice(0, 240),
+      namaGuru: payload.namaGuru.trim().slice(0, 120),
+      nipGuru: payload.nipGuru.trim().slice(0, 40),
+      satuanPendidikan: payload.satuanPendidikan.trim().slice(0, 160),
+      tahunPelajaran: payload.tahunPelajaran.trim().slice(0, 30),
+      semesterScope: payload.semesterScope,
+      jenjang: payload.jenjang,
+      faseUtama: payload.faseUtama,
+      mataPelajaran: payload.mataPelajaran.trim().slice(0, 120),
+      kelasRombel: payload.kelasRombel.trim().slice(0, 80),
+      targetMuridIds: payload.targetMuridIds.slice(0, 12),
+      targetMuridRingkasan: payload.targetMuridRingkasan.trim().slice(0, 400),
+      catatanPemetaan: payload.catatanPemetaan.trim().slice(0, 2000),
+      rows: safeRows,
+      totalJp: Math.min(1000, computedTotalJp),
+      status: payload.status || 'final',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'cpTpAtpMappings', id), data);
+    return { id, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCpTpAtpMapping(
+  mappingId: string,
+  patch: Omit<CpTpAtpMappingDoc, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const path = `cpTpAtpMappings/${mappingId}`;
+  try {
+    const safeRows = patch.rows.slice(0, 40).map((row, idx) => ({
+      ...row,
+      urutanAtp: idx + 1,
+      alokasiJp: Math.max(1, Math.min(40, Number(row.alokasiJp) || 2)),
+    }));
+    const computedTotalJp = safeRows.reduce((sum, r) => sum + (Number(r.alokasiJp) || 0), 0);
+
+    await updateDoc(doc(db, 'cpTpAtpMappings', mappingId), {
+      judul: patch.judul.trim().slice(0, 240),
+      namaGuru: patch.namaGuru.trim().slice(0, 120),
+      nipGuru: patch.nipGuru.trim().slice(0, 40),
+      satuanPendidikan: patch.satuanPendidikan.trim().slice(0, 160),
+      tahunPelajaran: patch.tahunPelajaran.trim().slice(0, 30),
+      semesterScope: patch.semesterScope,
+      jenjang: patch.jenjang,
+      faseUtama: patch.faseUtama,
+      mataPelajaran: patch.mataPelajaran.trim().slice(0, 120),
+      kelasRombel: patch.kelasRombel.trim().slice(0, 80),
+      targetMuridIds: patch.targetMuridIds.slice(0, 12),
+      targetMuridRingkasan: patch.targetMuridRingkasan.trim().slice(0, 400),
+      catatanPemetaan: patch.catatanPemetaan.trim().slice(0, 2000),
+      rows: safeRows,
+      totalJp: Math.min(1000, computedTotalJp),
+      status: patch.status || 'final',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCpTpAtpMapping(mappingId: string): Promise<void> {
+  const path = `cpTpAtpMappings/${mappingId}`;
+  try {
+    await deleteDoc(doc(db, 'cpTpAtpMappings', mappingId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

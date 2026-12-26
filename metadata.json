@@ -1,0 +1,6 @@
+{
+  "name": "Sahabat Guru SLB — Asisten RPP & PPI Adaptif",
+  "description": "Asisten perencanaan pembelajaran khusus SLB berbasis Pembelajaran Mendalam 2025, CP Diksus 2025, Asesmen Fungsional, dan kaidah PPI dengan gambar nyata, asesmen formatif-sumatif, serta lembar refleksi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

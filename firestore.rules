@@ -1,0 +1,652 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVE HELPERS ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function emailToAccessId(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'mukhlisweb@gmail.com';
+    }
+
+    function hasActiveAccessRecord() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/teacherAccess/$(emailToAccessId(request.auth.token.email)))
+        && get(/databases/$(database)/documents/teacherAccess/$(emailToAccessId(request.auth.token.email))).data.status == 'aktif';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (hasActiveAccessRecord()
+            && get(/databases/$(database)/documents/teacherAccess/$(emailToAccessId(request.auth.token.email))).data.role == 'admin');
+    }
+
+    function hasVerifiedAccessCode() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && 'verifiedAccessCode' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verifiedAccessCode is string
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verifiedAccessCode.size() >= 4
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verifiedAccessCode.lower()
+           == get(/databases/$(database)/documents/teacherAccess/$(emailToAccessId(request.auth.token.email))).data.kodeAkses.lower();
+    }
+
+    function isAuthorizedTeacher() {
+      return isAdmin() || (hasActiveAccessRecord() && hasVerifiedAccessCode());
+    }
+
+    function isValidFase(fase) {
+      return fase in ['Fondasi', 'A', 'B', 'C', 'D', 'E', 'F'];
+    }
+
+    function isValidJenjang(j) {
+      return j in ['TKLB', 'SDLB', 'SMPLB', 'SMALB'];
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+
+    function isValidTeacherAccess(data) {
+      return data.keys().hasAll([
+          'email', 'namaLengkap', 'nip', 'jabatan', 'jenjang',
+          'kodeAkses', 'role', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email', 'namaLengkap', 'nip', 'jabatan', 'jenjang',
+          'kodeAkses', 'role', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.namaLengkap is string && data.namaLengkap.size() >= 2 && data.namaLengkap.size() <= 120
+        && data.nip is string && data.nip.size() <= 40
+        && data.jabatan is string && data.jabatan.size() <= 80
+        && data.jenjang is string && data.jenjang in ['TKLB', 'SDLB', 'SMPLB', 'SMALB', 'Lintas Jenjang']
+        && data.kodeAkses is string
+        && (
+          (data.status == 'menunggu' && data.kodeAkses == '')
+          || (data.status != 'menunggu' && data.kodeAkses.size() >= 4 && data.kodeAkses.size() <= 32)
+        )
+        && data.role is string && data.role in ['admin', 'guru']
+        && data.status is string && data.status in ['menunggu', 'aktif', 'nonaktif']
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'lastLoginAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'verifiedAccessCode',
+          'namaLengkap', 'nip', 'jabatan', 'jenjang', 'satuanPendidikan',
+          'kelasDiampu', 'bidangSpesialisasi', 'namaKepalaSekolah',
+          'nipKepalaSekolah', 'kotaSekolah', 'noTelepon',
+          'lastLoginAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && (!('verifiedAccessCode' in data) || (data.verifiedAccessCode is string && data.verifiedAccessCode.size() <= 32))
+        && (!('namaLengkap' in data) || (data.namaLengkap is string && data.namaLengkap.size() <= 120))
+        && (!('nip' in data) || (data.nip is string && data.nip.size() <= 40))
+        && (!('jabatan' in data) || (data.jabatan is string && data.jabatan.size() <= 80))
+        && (!('jenjang' in data) || (data.jenjang is string && data.jenjang in ['TKLB', 'SDLB', 'SMPLB', 'SMALB', 'Lintas Jenjang']))
+        && (!('satuanPendidikan' in data) || (data.satuanPendidikan is string && data.satuanPendidikan.size() <= 160))
+        && (!('kelasDiampu' in data) || (data.kelasDiampu is string && data.kelasDiampu.size() <= 80))
+        && (!('bidangSpesialisasi' in data) || (data.bidangSpesialisasi is string && data.bidangSpesialisasi.size() <= 120))
+        && (!('namaKepalaSekolah' in data) || (data.namaKepalaSekolah is string && data.namaKepalaSekolah.size() <= 120))
+        && (!('nipKepalaSekolah' in data) || (data.nipKepalaSekolah is string && data.nipKepalaSekolah.size() <= 40))
+        && (!('kotaSekolah' in data) || (data.kotaSekolah is string && data.kotaSekolah.size() <= 80))
+        && (!('noTelepon' in data) || (data.noTelepon is string && data.noTelepon.size() <= 30))
+        && data.lastLoginAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'namaLengkap', 'nisn', 'jenjang', 'kelas',
+          'usiaKronologis', 'usiaMental', 'faseRekomendasi', 'hambatanUtama',
+          'hambatanPenyerta', 'programKhusus', 'gayaBelajar', 'asesmenFungsional',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'namaLengkap', 'nisn', 'jenjang', 'kelas',
+          'usiaKronologis', 'usiaMental', 'faseRekomendasi', 'hambatanUtama',
+          'hambatanPenyerta', 'programKhusus', 'gayaBelajar', 'asesmenFungsional',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.namaLengkap is string && data.namaLengkap.size() >= 2 && data.namaLengkap.size() <= 120
+        && data.nisn is string && data.nisn.size() <= 30
+        && data.jenjang is string && isValidJenjang(data.jenjang)
+        && data.kelas is string && data.kelas.size() >= 1 && data.kelas.size() <= 20
+        && data.usiaKronologis is number && data.usiaKronologis >= 3 && data.usiaKronologis <= 30
+        && data.usiaMental is string && data.usiaMental.size() >= 1 && data.usiaMental.size() <= 60
+        && data.faseRekomendasi is string && isValidFase(data.faseRekomendasi)
+        && data.hambatanUtama is string && data.hambatanUtama.size() >= 2 && data.hambatanUtama.size() <= 80
+        && data.hambatanPenyerta is string && data.hambatanPenyerta.size() <= 200
+        && data.programKhusus is string && data.programKhusus.size() <= 120
+        && data.gayaBelajar is string && data.gayaBelajar.size() >= 1 && data.gayaBelajar.size() <= 120
+        && data.asesmenFungsional is map
+        && data.status is string && data.status in ['aktif', 'arsip']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTpDoc(data) {
+      return data.keys().hasAll([
+          'ownerId', 'studentId', 'studentName', 'jenjang', 'fase',
+          'mataPelajaran', 'elemen', 'lintasFase', 'cpKode', 'cpTeks',
+          'alternatifPerumusan', 'daftarTp', 'catatanAdaptasi', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'studentId', 'studentName', 'jenjang', 'fase',
+          'mataPelajaran', 'elemen', 'lintasFase', 'cpKode', 'cpTeks',
+          'alternatifPerumusan', 'daftarTp', 'catatanAdaptasi', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.jenjang is string && isValidJenjang(data.jenjang)
+        && data.fase is string && isValidFase(data.fase)
+        && data.mataPelajaran is string && data.mataPelajaran.size() >= 1 && data.mataPelajaran.size() <= 120
+        && data.elemen is string && data.elemen.size() >= 1 && data.elemen.size() <= 160
+        && data.lintasFase is bool
+        && data.cpKode is string && data.cpKode.size() >= 1 && data.cpKode.size() <= 60
+        && data.cpTeks is string && data.cpTeks.size() >= 5 && data.cpTeks.size() <= 5000
+        && data.alternatifPerumusan is string && data.alternatifPerumusan.size() >= 1 && data.alternatifPerumusan.size() <= 120
+        && data.daftarTp is list && data.daftarTp.size() >= 1 && data.daftarTp.size() <= 15 && data.daftarTp[0] is map
+        && data.catatanAdaptasi is string && data.catatanAdaptasi.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRppDocument(data) {
+      return data.keys().hasAll([
+          'ownerId', 'studentId', 'tpId', 'judul', 'namaGuru', 'satuanPendidikan',
+          'studentName', 'hambatanUtama', 'jenjang', 'fase', 'mataPelajaran',
+          'elemen', 'alokasiWaktu', 'dimensiProfilLulusan', 'identifikasi',
+          'desainPembelajaran', 'pengalamanBelajar', 'mediaGambarNyata',
+          'analisisTugasPpi', 'asesmen', 'refleksiTemplate', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'studentId', 'studentIds', 'tpId', 'formatMode', 'judul', 'namaGuru', 'satuanPendidikan',
+          'studentName', 'hambatanUtama', 'jenjang', 'fase', 'mataPelajaran',
+          'elemen', 'alokasiWaktu', 'dimensiProfilLulusan', 'profilMuridRombel', 'identifikasi',
+          'desainPembelajaran', 'pengalamanBelajar', 'mediaGambarNyata',
+          'analisisTugasPpi', 'asesmen', 'refleksiTemplate', 'status', 'createdAt', 'updatedAt'
+        ])
+        && (!('formatMode' in data) || (data.formatMode is string && data.formatMode in ['sederhana', 'lengkap']))
+        && (!('studentIds' in data) || (data.studentIds is list && data.studentIds.size() >= 1 && data.studentIds.size() <= 8 && data.studentIds[0] is string))
+        && (!('profilMuridRombel' in data) || (data.profilMuridRombel is list && data.profilMuridRombel.size() >= 1 && data.profilMuridRombel.size() <= 8 && data.profilMuridRombel[0] is map))
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidId(data.studentId)
+        && data.tpId is string && data.tpId.size() <= 128
+        && data.judul is string && data.judul.size() >= 3 && data.judul.size() <= 240
+        && data.namaGuru is string && data.namaGuru.size() >= 2 && data.namaGuru.size() <= 120
+        && data.satuanPendidikan is string && data.satuanPendidikan.size() >= 2 && data.satuanPendidikan.size() <= 160
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.hambatanUtama is string && data.hambatanUtama.size() >= 1 && data.hambatanUtama.size() <= 100
+        && data.jenjang is string && isValidJenjang(data.jenjang)
+        && data.fase is string && isValidFase(data.fase)
+        && data.mataPelajaran is string && data.mataPelajaran.size() >= 1 && data.mataPelajaran.size() <= 120
+        && data.elemen is string && data.elemen.size() >= 1 && data.elemen.size() <= 160
+        && data.alokasiWaktu is string && data.alokasiWaktu.size() >= 1 && data.alokasiWaktu.size() <= 100
+        && data.dimensiProfilLulusan is list && data.dimensiProfilLulusan.size() >= 1 && data.dimensiProfilLulusan.size() <= 8 && data.dimensiProfilLulusan[0] is string
+        && data.identifikasi is map
+        && data.desainPembelajaran is map
+        && data.pengalamanBelajar is map
+        && data.mediaGambarNyata is list && data.mediaGambarNyata.size() <= 6 && (data.mediaGambarNyata.size() == 0 || data.mediaGambarNyata[0] is map)
+        && data.analisisTugasPpi is list && data.analisisTugasPpi.size() >= 1 && data.analisisTugasPpi.size() <= 15 && data.analisisTugasPpi[0] is map
+        && data.asesmen is map
+        && data.refleksiTemplate is map
+        && data.status is string && data.status in ['draf', 'siap', 'terlaksana']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssessmentRecord(data) {
+      return data.keys().hasAll([
+          'ownerId', 'rppId', 'studentId', 'studentName', 'rppJudul',
+          'tanggal', 'pertemuanKe', 'formatifObservasi', 'catatanAnekdotal',
+          'analisisTugasSkor', 'sumatifNilai', 'sumatifKategoriKktp',
+          'sumatifIntervalTindakLanjut', 'kondisiSebelum', 'kondisiSesudah',
+          'refleksiGuru', 'refleksiMurid', 'refleksiOrangTua',
+          'rencanaTindakLanjut', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'rppId', 'studentId', 'studentName', 'rppJudul',
+          'tanggal', 'pertemuanKe', 'formatifObservasi', 'catatanAnekdotal',
+          'analisisTugasSkor', 'sumatifNilai', 'sumatifKategoriKktp',
+          'sumatifIntervalTindakLanjut', 'kondisiSebelum', 'kondisiSesudah',
+          'refleksiGuru', 'refleksiMurid', 'refleksiOrangTua',
+          'rencanaTindakLanjut', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidId(data.rppId)
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.rppJudul is string && data.rppJudul.size() >= 1 && data.rppJudul.size() <= 240
+        && data.tanggal is string && data.tanggal.size() >= 4 && data.tanggal.size() <= 30
+        && data.pertemuanKe is number && data.pertemuanKe >= 1 && data.pertemuanKe <= 50
+        && data.formatifObservasi is list && data.formatifObservasi.size() <= 25
+        && (data.formatifObservasi.size() == 0 || data.formatifObservasi[0] is map)
+        && data.catatanAnekdotal is string && data.catatanAnekdotal.size() <= 3000
+        && data.analisisTugasSkor is list && data.analisisTugasSkor.size() <= 20
+        && (data.analisisTugasSkor.size() == 0 || data.analisisTugasSkor[0] is map)
+        && data.sumatifNilai is number && data.sumatifNilai >= 0 && data.sumatifNilai <= 100
+        && data.sumatifKategoriKktp is string && data.sumatifKategoriKktp.size() <= 80
+        && data.sumatifIntervalTindakLanjut is string && data.sumatifIntervalTindakLanjut.size() <= 800
+        && data.kondisiSebelum is string && data.kondisiSebelum.size() <= 1500
+        && data.kondisiSesudah is string && data.kondisiSesudah.size() <= 1500
+        && data.refleksiGuru is list && data.refleksiGuru.size() <= 10
+        && (data.refleksiGuru.size() == 0 || data.refleksiGuru[0] is map)
+        && data.refleksiMurid is map
+        && data.refleksiOrangTua is string && data.refleksiOrangTua.size() <= 2000
+        && data.rencanaTindakLanjut is string && data.rencanaTindakLanjut.size() <= 2000
+        && data.status is string && data.status in ['proses', 'selesai']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCpTpAtpMapping(data) {
+      return data.keys().hasAll([
+          'ownerId', 'judul', 'namaGuru', 'nipGuru', 'satuanPendidikan',
+          'tahunPelajaran', 'semesterScope', 'jenjang', 'faseUtama',
+          'mataPelajaran', 'kelasRombel', 'targetMuridIds',
+          'targetMuridRingkasan', 'catatanPemetaan', 'rows', 'totalJp',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'judul', 'namaGuru', 'nipGuru', 'satuanPendidikan',
+          'tahunPelajaran', 'semesterScope', 'jenjang', 'faseUtama',
+          'mataPelajaran', 'kelasRombel', 'targetMuridIds',
+          'targetMuridRingkasan', 'catatanPemetaan', 'rows', 'totalJp',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.judul is string && data.judul.size() >= 3 && data.judul.size() <= 240
+        && data.namaGuru is string && data.namaGuru.size() >= 2 && data.namaGuru.size() <= 120
+        && data.nipGuru is string && data.nipGuru.size() <= 40
+        && data.satuanPendidikan is string && data.satuanPendidikan.size() >= 2 && data.satuanPendidikan.size() <= 160
+        && data.tahunPelajaran is string && data.tahunPelajaran.size() >= 4 && data.tahunPelajaran.size() <= 30
+        && data.semesterScope is string && data.semesterScope in ['Semester 1', 'Semester 2', '1 Tahun (Semester 1 & 2)']
+        && data.jenjang is string && isValidJenjang(data.jenjang)
+        && data.faseUtama is string && isValidFase(data.faseUtama)
+        && data.mataPelajaran is string && data.mataPelajaran.size() >= 1 && data.mataPelajaran.size() <= 120
+        && data.kelasRombel is string && data.kelasRombel.size() <= 80
+        && data.targetMuridIds is list && data.targetMuridIds.size() <= 12
+        && data.targetMuridRingkasan is string && data.targetMuridRingkasan.size() <= 400
+        && data.catatanPemetaan is string && data.catatanPemetaan.size() <= 2000
+        && data.rows is list && data.rows.size() >= 1 && data.rows.size() <= 40 && data.rows[0] is map
+        && data.totalJp is number && data.totalJp >= 0 && data.totalJp <= 1000
+        && data.status is string && data.status in ['draf', 'final']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION MATCH RULES ====================
+
+    // 1. Admin-Managed Teacher Access
+    match /teacherAccess/{accessId} {
+      allow get: if isVerifiedUser()
+        && isValidId(accessId)
+        && (accessId == emailToAccessId(request.auth.token.email) || isAdmin());
+
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(accessId)
+        && isValidTeacherAccess(incoming())
+        && incoming().createdBy == request.auth.uid
+        && accessId == emailToAccessId(incoming().email)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            accessId == emailToAccessId(request.auth.token.email)
+            && incoming().email.lower() == request.auth.token.email.lower()
+            && incoming().role == 'guru'
+            && incoming().status == 'menunggu'
+            && incoming().kodeAkses == ''
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(accessId)
+        && isValidTeacherAccess(incoming())
+        && incoming().email == existing().email
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'namaLengkap', 'nip', 'jabatan', 'jenjang', 'kodeAkses', 'role', 'status', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser()
+        && isValidId(accessId)
+        && isAdmin();
+    }
+
+    // 2. Private User Session Profile (no RBAC role stored here)
+    match /users/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin());
+
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && !('verifiedAccessCode' in incoming())
+        && incoming().email.lower() == request.auth.token.email.lower()
+        && incoming().lastLoginAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (request.auth.uid == userId || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().updatedAt == request.time
+        && (incoming().lastLoginAt == request.time || incoming().lastLoginAt == existing().lastLoginAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'verifiedAccessCode',
+          'namaLengkap', 'nip', 'jabatan', 'jenjang', 'satuanPendidikan',
+          'kelasDiampu', 'bidangSpesialisasi', 'namaKepalaSekolah',
+          'nipKepalaSekolah', 'kotaSekolah', 'noTelepon',
+          'lastLoginAt', 'updatedAt'
+        ])
+        && (
+          !('verifiedAccessCode' in incoming().diff(existing()).affectedKeys())
+          || isAdmin()
+          || (
+            hasActiveAccessRecord()
+            && incoming().verifiedAccessCode is string
+            && incoming().verifiedAccessCode.size() >= 4
+            && incoming().verifiedAccessCode.lower()
+               == get(/databases/$(database)/documents/teacherAccess/$(emailToAccessId(request.auth.token.email))).data.kodeAkses.lower()
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
+    }
+
+    // 3. Students & Functional Assessments
+    match /students/{studentId} {
+      allow get: if isVerifiedUser()
+        && isValidId(studentId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow create: if isVerifiedUser()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher();
+
+      allow update: if isVerifiedUser()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'namaLengkap', 'nisn', 'jenjang', 'kelas', 'usiaKronologis', 'usiaMental',
+            'faseRekomendasi', 'hambatanUtama', 'hambatanPenyerta', 'programKhusus',
+            'gayaBelajar', 'asesmenFungsional', 'status', 'updatedAt'
+          ]))
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'namaLengkap', 'nisn', 'jenjang', 'kelas', 'usiaKronologis', 'usiaMental',
+            'faseRekomendasi', 'hambatanUtama', 'hambatanPenyerta', 'programKhusus',
+            'gayaBelajar', 'asesmenFungsional', 'status', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(studentId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+    }
+
+    // 4. Tujuan Pembelajaran (TP / ATP) derived from CP Diksus 2025
+    match /tujuanPembelajaran/{tpId} {
+      allow get: if isVerifiedUser()
+        && isValidId(tpId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow create: if isVerifiedUser()
+        && isValidId(tpId)
+        && isValidTpDoc(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && exists(/databases/$(database)/documents/students/$(incoming().studentId))
+        && (get(/databases/$(database)/documents/students/$(incoming().studentId)).data.ownerId == request.auth.uid || isAdmin());
+
+      allow update: if isVerifiedUser()
+        && isValidId(tpId)
+        && isValidTpDoc(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName', 'jenjang', 'fase', 'mataPelajaran', 'elemen', 'lintasFase',
+            'cpKode', 'cpTeks', 'alternatifPerumusan', 'daftarTp', 'catatanAdaptasi', 'updatedAt'
+          ]))
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName', 'jenjang', 'fase', 'mataPelajaran', 'elemen', 'lintasFase',
+            'cpKode', 'cpTeks', 'alternatifPerumusan', 'daftarTp', 'catatanAdaptasi', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(tpId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+    }
+
+    // 5. Adaptive RPP Pembelajaran Mendalam & PPI Documents
+    match /rppDocuments/{rppId} {
+      allow get: if isVerifiedUser()
+        && isValidId(rppId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow create: if isVerifiedUser()
+        && isValidId(rppId)
+        && isValidRppDocument(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && exists(/databases/$(database)/documents/students/$(incoming().studentId))
+        && (get(/databases/$(database)/documents/students/$(incoming().studentId)).data.ownerId == request.auth.uid || isAdmin());
+
+      allow update: if isVerifiedUser()
+        && isValidId(rppId)
+        && isValidRppDocument(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && (
+          // Admin override (including unlocking terminal status 'terlaksana')
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tpId', 'studentIds', 'profilMuridRombel', 'formatMode', 'judul', 'namaGuru', 'satuanPendidikan', 'studentName', 'hambatanUtama',
+            'jenjang', 'fase', 'mataPelajaran', 'elemen', 'alokasiWaktu', 'dimensiProfilLulusan',
+            'identifikasi', 'desainPembelajaran', 'pengalamanBelajar', 'mediaGambarNyata',
+            'analisisTugasPpi', 'asesmen', 'refleksiTemplate', 'status', 'updatedAt'
+          ]))
+          || (
+            // Owner edit while not terminal ('terlaksana')
+            existing().ownerId == request.auth.uid
+            && existing().status != 'terlaksana'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tpId', 'studentIds', 'profilMuridRombel', 'formatMode', 'judul', 'namaGuru', 'satuanPendidikan', 'studentName', 'hambatanUtama',
+              'jenjang', 'fase', 'mataPelajaran', 'elemen', 'alokasiWaktu', 'dimensiProfilLulusan',
+              'identifikasi', 'desainPembelajaran', 'pengalamanBelajar', 'mediaGambarNyata',
+              'analisisTugasPpi', 'asesmen', 'refleksiTemplate', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(rppId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+    }
+
+    // 6. Formative/Summative Assessments, PPI Task Analysis & Reflections
+    match /assessmentRecords/{recordId} {
+      allow get: if isVerifiedUser()
+        && isValidId(recordId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow create: if isVerifiedUser()
+        && isValidId(recordId)
+        && isValidAssessmentRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && exists(/databases/$(database)/documents/rppDocuments/$(incoming().rppId))
+        && exists(/databases/$(database)/documents/students/$(incoming().studentId))
+        && (get(/databases/$(database)/documents/students/$(incoming().studentId)).data.ownerId == request.auth.uid || isAdmin());
+
+      allow update: if isVerifiedUser()
+        && isValidId(recordId)
+        && isValidAssessmentRecord(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().rppId == existing().rppId
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && (
+          // Admin override (including reopening terminal 'selesai')
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName', 'rppJudul', 'tanggal', 'pertemuanKe', 'formatifObservasi',
+            'catatanAnekdotal', 'analisisTugasSkor', 'sumatifNilai', 'sumatifKategoriKktp',
+            'sumatifIntervalTindakLanjut', 'kondisiSebelum', 'kondisiSesudah',
+            'refleksiGuru', 'refleksiMurid', 'refleksiOrangTua', 'rencanaTindakLanjut',
+            'status', 'updatedAt'
+          ]))
+          || (
+            // Owner edit while not terminal ('selesai')
+            existing().ownerId == request.auth.uid
+            && existing().status != 'selesai'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentName', 'rppJudul', 'tanggal', 'pertemuanKe', 'formatifObservasi',
+              'catatanAnekdotal', 'analisisTugasSkor', 'sumatifNilai', 'sumatifKategoriKktp',
+              'sumatifIntervalTindakLanjut', 'kondisiSebelum', 'kondisiSesudah',
+              'refleksiGuru', 'refleksiMurid', 'refleksiOrangTua', 'rencanaTindakLanjut',
+              'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(recordId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+    }
+
+    // 7. Pemetaan CP, TP, dan ATP (Curriculum Mapping Matrix)
+    match /cpTpAtpMappings/{mappingId} {
+      allow get: if isVerifiedUser()
+        && isValidId(mappingId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow create: if isVerifiedUser()
+        && isValidId(mappingId)
+        && isValidCpTpAtpMapping(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher();
+
+      allow update: if isVerifiedUser()
+        && isValidId(mappingId)
+        && isValidCpTpAtpMapping(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'judul', 'namaGuru', 'nipGuru', 'satuanPendidikan',
+          'tahunPelajaran', 'semesterScope', 'jenjang', 'faseUtama',
+          'mataPelajaran', 'kelasRombel', 'targetMuridIds',
+          'targetMuridRingkasan', 'catatanPemetaan', 'rows', 'totalJp',
+          'status', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(mappingId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+    }
+  }
+}

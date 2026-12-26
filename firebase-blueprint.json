@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "TeacherAccess": {
+      "title": "TeacherAccess",
+      "description": "Data akses guru dan admin sekolah yang dibuat dan dikelola oleh Admin untuk membuka akses ke aplikasi SLB.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "namaLengkap": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "jabatan": { "type": "string", "maxLength": 80 },
+        "jenjang": { "type": "string", "enum": ["TKLB", "SDLB", "SMPLB", "SMALB", "Lintas Jenjang"] },
+        "kodeAkses": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "role": { "type": "string", "enum": ["admin", "guru"] },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "namaLengkap", "nip", "jabatan", "jenjang", "kodeAkses", "role", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil sesi pengguna terautentikasi yang terpisah dari hak akses RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "lastLoginAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Profil Peserta Didik Berkebutuhan Khusus (PDBK) beserta hasil Asesmen Fungsional dan Diagnostik.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "namaLengkap": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nisn": { "type": "string", "maxLength": 30 },
+        "jenjang": { "type": "string", "enum": ["TKLB", "SDLB", "SMPLB", "SMALB"] },
+        "kelas": { "type": "string", "maxLength": 20 },
+        "usiaKronologis": { "type": "number" },
+        "usiaMental": { "type": "string", "maxLength": 60 },
+        "faseRekomendasi": { "type": "string", "enum": ["Fondasi", "A", "B", "C", "D", "E", "F"] },
+        "hambatanUtama": { "type": "string", "maxLength": 80 },
+        "hambatanPenyerta": { "type": "string", "maxLength": 200 },
+        "programKhusus": { "type": "string", "maxLength": 120 },
+        "gayaBelajar": { "type": "string", "maxLength": 120 },
+        "asesmenFungsional": { "type": "object" },
+        "status": { "type": "string", "enum": ["aktif", "arsip"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "namaLengkap", "nisn", "jenjang", "kelas", "usiaKronologis", "usiaMental", "faseRekomendasi", "hambatanUtama", "hambatanPenyerta", "programKhusus", "gayaBelajar", "asesmenFungsional", "status", "createdAt", "updatedAt"]
+    },
+    "TujuanPembelajaranDoc": {
+      "title": "TujuanPembelajaranDoc",
+      "description": "Rumusan Tujuan Pembelajaran (TP) dan Alur Tujuan Pembelajaran (ATP) dari CP Diksus 2025 sesuai asesmen fungsional murid.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "jenjang": { "type": "string", "maxLength": 20 },
+        "fase": { "type": "string", "enum": ["Fondasi", "A", "B", "C", "D", "E", "F"] },
+        "mataPelajaran": { "type": "string", "maxLength": 120 },
+        "elemen": { "type": "string", "maxLength": 160 },
+        "lintasFase": { "type": "boolean" },
+        "cpKode": { "type": "string", "maxLength": 60 },
+        "cpTeks": { "type": "string", "maxLength": 5000 },
+        "alternatifPerumusan": { "type": "string", "maxLength": 120 },
+        "daftarTp": { "type": "array" },
+        "catatanAdaptasi": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "studentId", "studentName", "jenjang", "fase", "mataPelajaran", "elemen", "lintasFase", "cpKode", "cpTeks", "alternatifPerumusan", "daftarTp", "catatanAdaptasi", "createdAt", "updatedAt"]
+    },
+    "RppDocument": {
+      "title": "RppDocument",
+      "description": "RPP Pembelajaran Mendalam 2025 adaptif sesuai kaidah PPI lengkap dengan gambar nyata, analisis tugas, asesmen formatif-sumatif, dan lembar refleksi.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "tpId": { "type": "string", "maxLength": 128 },
+        "judul": { "type": "string", "maxLength": 240 },
+        "namaGuru": { "type": "string", "maxLength": 120 },
+        "satuanPendidikan": { "type": "string", "maxLength": 160 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "hambatanUtama": { "type": "string", "maxLength": 100 },
+        "jenjang": { "type": "string", "maxLength": 20 },
+        "fase": { "type": "string", "enum": ["Fondasi", "A", "B", "C", "D", "E", "F"] },
+        "mataPelajaran": { "type": "string", "maxLength": 120 },
+        "elemen": { "type": "string", "maxLength": 160 },
+        "alokasiWaktu": { "type": "string", "maxLength": 100 },
+        "dimensiProfilLulusan": { "type": "array" },
+        "identifikasi": { "type": "object" },
+        "desainPembelajaran": { "type": "object" },
+        "pengalamanBelajar": { "type": "object" },
+        "mediaGambarNyata": { "type": "array" },
+        "analisisTugasPpi": { "type": "array" },
+        "asesmen": { "type": "object" },
+        "refleksiTemplate": { "type": "object" },
+        "status": { "type": "string", "enum": ["draf", "siap", "terlaksana"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "studentId", "tpId", "judul", "namaGuru", "satuanPendidikan", "studentName", "hambatanUtama", "jenjang", "fase", "mataPelajaran", "elemen", "alokasiWaktu", "dimensiProfilLulusan", "identifikasi", "desainPembelajaran", "pengalamanBelajar", "mediaGambarNyata", "analisisTugasPpi", "asesmen", "refleksiTemplate", "status", "createdAt", "updatedAt"]
+    },
+    "AssessmentRecord": {
+      "title": "AssessmentRecord",
+      "description": "Rekaman pelaksanaan asesmen formatif, analisis tugas PPI (Bf/Bv/D/P/+/-/+), asesmen sumatif (KKTP & Sebelum-Sesudah), serta lembar refleksi terisi.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "rppId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "rppJudul": { "type": "string", "maxLength": 240 },
+        "tanggal": { "type": "string", "maxLength": 30 },
+        "pertemuanKe": { "type": "number" },
+        "formatifObservasi": { "type": "array" },
+        "catatanAnekdotal": { "type": "string", "maxLength": 3000 },
+        "analisisTugasSkor": { "type": "array" },
+        "sumatifNilai": { "type": "number" },
+        "sumatifKategoriKktp": { "type": "string", "maxLength": 80 },
+        "sumatifIntervalTindakLanjut": { "type": "string", "maxLength": 800 },
+        "kondisiSebelum": { "type": "string", "maxLength": 1500 },
+        "kondisiSesudah": { "type": "string", "maxLength": 1500 },
+        "refleksiGuru": { "type": "array" },
+        "refleksiMurid": { "type": "object" },
+        "refleksiOrangTua": { "type": "string", "maxLength": 2000 },
+        "rencanaTindakLanjut": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["proses", "selesai"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "rppId", "studentId", "studentName", "rppJudul", "tanggal", "pertemuanKe", "formatifObservasi", "catatanAnekdotal", "analisisTugasSkor", "sumatifNilai", "sumatifKategoriKktp", "sumatifIntervalTindakLanjut", "kondisiSebelum", "kondisiSesudah", "refleksiGuru", "refleksiMurid", "refleksiOrangTua", "rencanaTindakLanjut", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/teacherAccess/{accessId}": {
+      "schema": { "$ref": "#/entities/TeacherAccess" },
+      "description": "Daftar akses guru dan admin sekolah yang dibuat oleh Admin."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna yang masuk untuk pencatatan sesi."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Profil PDBK dan hasil Asesmen Fungsional milik guru."
+    },
+    "/tujuanPembelajaran/{tpId}": {
+      "schema": { "$ref": "#/entities/TujuanPembelajaranDoc" },
+      "description": "Rumusan Tujuan Pembelajaran (TP/ATP) dari CP Diksus 2025."
+    },
+    "/rppDocuments/{rppId}": {
+      "schema": { "$ref": "#/entities/RppDocument" },
+      "description": "Dokumen RPP Pembelajaran Mendalam adaptif dan kaidah PPI."
+    },
+    "/assessmentRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/AssessmentRecord" },
+      "description": "Rekaman asesmen formatif, analisis tugas PPI, asesmen sumatif, dan lembar refleksi."
+    }
+  }
+}
