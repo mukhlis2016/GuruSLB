@@ -2,6 +2,7 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  HeightRule,
   ImageRun,
   Packer,
   PageBreak,
@@ -305,9 +306,12 @@ function makeStageHeading(title: string): Paragraph {
   });
 }
 
-function buildPhotoElements(photo: EmbeddedPhoto | undefined, figNum: number): Paragraph[] {
+function buildPhotoElements(
+  photo: EmbeddedPhoto | undefined,
+  figNum: number
+): (Paragraph | Table)[] {
   if (!photo) return [];
-  const items: Paragraph[] = [];
+  const items: (Paragraph | Table)[] = [];
   if (photo.bytes) {
     items.push(
       new Paragraph({
@@ -322,6 +326,55 @@ function buildPhotoElements(photo: EmbeddedPhoto | undefined, figNum: number): P
         ],
       })
     );
+  } else {
+    const dashedBorder = { style: BorderStyle.DASHED, size: 8, color: COLOR_INNER_BORDER };
+    items.push(
+      new Table({
+        alignment: AlignmentType.CENTER,
+        width: { size: 5600, type: WidthType.DXA },
+        layout: TableLayoutType.FIXED,
+        borders: {
+          top: dashedBorder,
+          bottom: dashedBorder,
+          left: dashedBorder,
+          right: dashedBorder,
+          insideHorizontal: dashedBorder,
+          insideVertical: dashedBorder,
+        },
+        rows: [
+          new TableRow({
+            height: { value: 2200, rule: HeightRule.ATLEAST },
+            children: [
+              new TableCell({
+                width: { size: 5600, type: WidthType.DXA },
+                shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F8FAFC' },
+                margins: { top: 200, bottom: 200, left: 200, right: 200 },
+                verticalAlign: VerticalAlign.CENTER,
+                children: [
+                  pText('[ TEMPAT GAMBAR / FOTO NYATA — LENGKAPI MANUAL ]', {
+                    bold: true,
+                    size: 18,
+                    color: COLOR_ACCENT,
+                    align: AlignmentType.CENTER,
+                    spaceAfter: 60,
+                  }),
+                  pText(
+                    'Sisipkan atau tempelkan foto nyata yang berkaitan langsung dengan materi pada kotak ini.',
+                    {
+                      italics: true,
+                      size: 17,
+                      color: COLOR_MUTED,
+                      align: AlignmentType.CENTER,
+                      spaceAfter: 0,
+                    }
+                  ),
+                ],
+              }),
+            ],
+          }),
+        ],
+      })
+    );
   }
   items.push(
     pText(`Gambar ${figNum}. ${photo.judul}`, {
@@ -329,6 +382,7 @@ function buildPhotoElements(photo: EmbeddedPhoto | undefined, figNum: number): P
       size: 19,
       color: COLOR_ACCENT,
       align: AlignmentType.CENTER,
+      spaceBefore: 60,
       spaceAfter: 30,
     }),
     pText(photo.keteranganKonkret, {
@@ -983,20 +1037,7 @@ export async function exportRppToWord(
     borders: SOLID_BORDERS,
     rows: [
       makeSectionHeaderRow('D. PENGALAMAN BELAJAR', 1),
-      // 1. Kegiatan Awal
-      new TableRow({
-        children: [
-          new TableCell({
-            width: { size: CONTENT_WIDTH, type: WidthType.DXA },
-            margins: CELL_MARGIN,
-            children: [
-              makeStageHeading('1. Kegiatan Awal (Berkesadaran & Menggembirakan)'),
-              ...pNumberList(data.kegiatanAwal, 20),
-            ],
-          }),
-        ],
-      }),
-      // 2. Memahami + Materi & Kosakata + Foto Nyata (hanya jika relevan)
+      // Memahami (mengalir alami dari pembukaan/asesmen awal ke pemahaman materi) + Gambar/Placeholder
       new TableRow({
         children: [
           new TableCell({
@@ -1004,9 +1045,9 @@ export async function exportRppToWord(
             margins: CELL_MARGIN,
             children: [
               makeStageHeading(
-                `2. Memahami (${rpp.pengalamanBelajar.memahami.prinsip}) — ${rpp.pengalamanBelajar.memahami.durasi}`
+                `Memahami (${rpp.pengalamanBelajar.memahami.prinsip}) — ${rpp.pengalamanBelajar.memahami.durasi}`
               ),
-              ...pNumberList(rpp.pengalamanBelajar.memahami.langkahKegiatan || [], 20),
+              ...pNumberList(data.memahamiSteps, 20),
               pText(`Materi Pembelajaran — ${data.materiTeksJudul}`, {
                 bold: true,
                 size: 20,
@@ -1066,7 +1107,7 @@ export async function exportRppToWord(
           }),
         ],
       }),
-      // 3. Mengaplikasikan + Panduan Praktik Konkret (Mode Lengkap) + Foto Nyata (hanya jika relevan)
+      // Mengaplikasikan + Panduan Praktik Konkret (Mode Lengkap) + Gambar/Placeholder
       new TableRow({
         children: [
           new TableCell({
@@ -1074,9 +1115,9 @@ export async function exportRppToWord(
             margins: CELL_MARGIN,
             children: [
               makeStageHeading(
-                `3. Mengaplikasikan (${rpp.pengalamanBelajar.mengaplikasi.prinsip}) — ${rpp.pengalamanBelajar.mengaplikasi.durasi}`
+                `Mengaplikasikan (${rpp.pengalamanBelajar.mengaplikasi.prinsip}) — ${rpp.pengalamanBelajar.mengaplikasi.durasi}`
               ),
-              ...pNumberList(rpp.pengalamanBelajar.mengaplikasi.langkahKegiatan || [], 20),
+              ...pNumberList(data.mengaplikasiSteps, 20),
               ...(!isSimple
                 ? [
                     pText(data.materiPraktikJudul, {
@@ -1103,7 +1144,7 @@ export async function exportRppToWord(
           }),
         ],
       }),
-      // 4. Merefleksi + Foto Nyata (hanya jika relevan) + Pesan Moral
+      // Merefleksi (mengalir alami hingga kesimpulan, pesan moral, doa & salam) + Gambar/Placeholder
       new TableRow({
         children: [
           new TableCell({
@@ -1111,10 +1152,15 @@ export async function exportRppToWord(
             margins: CELL_MARGIN,
             children: [
               makeStageHeading(
-                `4. Merefleksi (${rpp.pengalamanBelajar.merefleksi.prinsip}) — ${rpp.pengalamanBelajar.merefleksi.durasi}`
+                `Merefleksi (${rpp.pengalamanBelajar.merefleksi.prinsip}) — ${rpp.pengalamanBelajar.merefleksi.durasi}`
               ),
-              ...pNumberList(rpp.pengalamanBelajar.merefleksi.langkahKegiatan || [], 20),
-              ...(photoMerefleksi ? buildPhotoElements(photoMerefleksi, figNumMerefleksi) : []),
+              ...pNumberList(data.merefleksiSteps, 20),
+              ...(photoMerefleksi
+                ? [
+                    new Paragraph({ spacing: { before: 40, after: 0 }, children: [] }),
+                    ...buildPhotoElements(photoMerefleksi, figNumMerefleksi),
+                  ]
+                : []),
               pText('Pesan Moral Pembelajaran', {
                 bold: true,
                 size: 19,
@@ -1133,19 +1179,6 @@ export async function exportRppToWord(
                 size: 19,
                 spaceAfter: 0,
               }),
-            ],
-          }),
-        ],
-      }),
-      // 5. Kegiatan Penutup
-      new TableRow({
-        children: [
-          new TableCell({
-            width: { size: CONTENT_WIDTH, type: WidthType.DXA },
-            margins: CELL_MARGIN,
-            children: [
-              makeStageHeading('5. Kegiatan Penutup'),
-              ...pNumberList(data.kegiatanPenutup, 20),
             ],
           }),
         ],
@@ -2030,7 +2063,22 @@ export async function exportRppToWord(
                           ],
                         }),
                       ]
-                    : [pText(`[Gambar ${idx + 1}: ${img.judul}]`, { align: AlignmentType.CENTER, size: 19 })],
+                    : [
+                        pText(`[ TEMPAT GAMBAR ${idx + 1} — LENGKAPI MANUAL ]`, {
+                          bold: true,
+                          color: COLOR_ACCENT,
+                          align: AlignmentType.CENTER,
+                          size: 18,
+                          spaceAfter: 40,
+                        }),
+                        pText('Tempelkan/sisipkan foto nyata sesuai materi di kotak ini.', {
+                          italics: true,
+                          color: COLOR_MUTED,
+                          align: AlignmentType.CENTER,
+                          size: 17,
+                          spaceAfter: 0,
+                        }),
+                      ],
                 }),
                 new TableCell({
                   width: { size: cRight, type: WidthType.DXA },

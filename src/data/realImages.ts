@@ -190,9 +190,66 @@ function normalizeStage(raw?: string): RealImageCard['tahap'] {
   return 'Memahami';
 }
 
+function matchesKeywordStrictly(queryText: string, keyword: string): boolean {
+  const kw = keyword.toLowerCase().trim();
+  if (!kw) return false;
+  if (kw.includes(' ')) {
+    return queryText.includes(kw);
+  }
+  const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(queryText);
+}
+
+/**
+ * Verifies that a curated catalog photo is genuinely relevant to the lesson topic/subject.
+ */
+export function isCatalogPhotoStrictlyRelevant(
+  photo: CuratedRealPhoto,
+  mataPelajaran: string,
+  topik: string
+): boolean {
+  const queryText = `${mataPelajaran} ${topik}`.toLowerCase();
+  return photo.kataKunciSpesifik.some((kw) => matchesKeywordStrictly(queryText, kw));
+}
+
+function cleanTopicLabel(mataPelajaran: string, topik: string): string {
+  const raw = (topik || '').trim().replace(/\s+/g, ' ');
+  if (!raw) return mataPelajaran || 'Materi Pembelajaran';
+  return raw.length > 72 ? `${raw.slice(0, 69).trim()}...` : raw;
+}
+
+/**
+ * Builds clean manual placeholder cards ready for teachers to fill manually on-screen,
+ * in print, or in Microsoft Word (.docx).
+ */
+export function buildContextualPlaceholders(
+  mataPelajaran: string,
+  topik: string
+): RealImageCard[] {
+  const label = cleanTopicLabel(mataPelajaran, topik);
+  return [
+    {
+      id: 'img-1-placeholder-memahami',
+      tahap: 'Memahami',
+      judul: `Media Visual / Gambar Nyata: ${label}`,
+      imageUrl: '',
+      keteranganKonkret: `Tempat gambar manual — sisipkan foto asli atau ilustrasi konkret yang berkaitan langsung dengan materi "${label}" sebagai bahan pengamatan murid.`,
+      instruksiGuru: `Tunjukkan gambar nyata terkait "${label}" sejajar pandangan mata murid, lalu ajak murid mengamati dan menyebutkan isi gambar sesuai moda komunikasinya.`,
+    },
+    {
+      id: 'img-2-placeholder-mengaplikasi',
+      tahap: 'Mengaplikasi',
+      judul: `Panduan Visual Praktik: ${label}`,
+      imageUrl: '',
+      keteranganKonkret: `Tempat gambar manual — sisipkan foto contoh langkah praktik, alat/bahan, atau aktivitas konkret yang sesuai dengan "${label}".`,
+      instruksiGuru: `Gunakan gambar ini sebagai acuan langkah praktik bertahap agar murid mudah meniru dan mempraktikkan kegiatan "${label}" secara aman.`,
+    },
+  ];
+}
+
 /**
  * Strict deterministic keyword matcher — NEVER forces unrelated photos.
- * Returns 0 to 3 photos ONLY if the lesson topic genuinely matches what is shown in the photo.
+ * Returns 0 to 2 photos ONLY if the lesson topic genuinely matches what is shown in the photo.
  */
 export function pickStrictMatchingRealImages(
   mataPelajaran: string,
@@ -203,8 +260,7 @@ export function pickStrictMatchingRealImages(
   const matched = REAL_SLB_PHOTO_LIBRARY.map((photo) => {
     let score = 0;
     for (const kw of photo.kataKunciSpesifik) {
-      if (queryText.includes(kw)) {
-        // Multi-word exact phrases score higher than single words
+      if (matchesKeywordStrictly(queryText, kw)) {
         score += kw.includes(' ') ? 5 : 3;
       }
     }
@@ -212,7 +268,7 @@ export function pickStrictMatchingRealImages(
   })
     .filter((entry) => entry.score >= 3)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
+    .slice(0, 2);
 
   return matched.map((entry, idx) => ({
     id: `img-${idx + 1}-${entry.photo.id}`,
@@ -225,28 +281,28 @@ export function pickStrictMatchingRealImages(
 }
 
 /**
- * Resolves the final contextual real-world images for a Perencanaan Pembelajaran.
- * - If the AI explicitly evaluated the catalog (`Array.isArray(aiRecommendations)`),
- *   we respect its decision — including returning `[]` (0 photos) when NO catalog photo matches!
- * - Each accepted recommendation MUST reference a valid `photoId` from `REAL_SLB_PHOTO_LIBRARY`
- *   and is deduplicated by `photoId` and by `tahap`.
- * - Only falls back to `pickStrictMatchingRealImages` when AI did not supply an evaluation array.
+ * Resolves the final contextual real-world images or manual placeholders for a Perencanaan Pembelajaran.
+ * - Accepts `photoId: "placeholder"` directly as a clean manual placeholder (`imageUrl: ''`).
+ * - Double-checks any catalog `photoId` with `isCatalogPhotoStrictlyRelevant`: if the photo does not
+ *   strictly match the materi, it automatically converts to a contextual manual placeholder (`imageUrl: ''`)
+ *   so unrelated stock photos NEVER appear in the document.
+ * - If nothing matches or AI returned an empty list, supplies 2 contextual manual placeholders.
  */
 export function resolveContextualRealImages(
   aiRecommendations: AiPhotoRecommendation[] | null | undefined,
   mataPelajaran: string,
   topik: string
 ): RealImageCard[] {
-  if (Array.isArray(aiRecommendations)) {
-    const usedPhotoIds = new Set<string>();
+  const label = cleanTopicLabel(mataPelajaran, topik);
+
+  if (Array.isArray(aiRecommendations) && aiRecommendations.length > 0) {
+    const usedCatalogIds = new Set<string>();
     const usedStages = new Set<RealImageCard['tahap']>();
     const result: RealImageCard[] = [];
 
     for (const rec of aiRecommendations) {
-      const pid = (rec?.photoId || '').trim();
-      if (!pid || usedPhotoIds.has(pid)) continue;
-      const catalogPhoto = REAL_SLB_PHOTO_LIBRARY.find((p) => p.id === pid);
-      if (!catalogPhoto) continue;
+      const pid = (rec?.photoId || '').trim().toLowerCase();
+      if (!pid) continue;
 
       let stage = normalizeStage(rec.tahap);
       if (usedStages.has(stage)) {
@@ -255,22 +311,58 @@ export function resolveContextualRealImages(
         stage = freeStage;
       }
 
-      usedPhotoIds.add(pid);
-      usedStages.add(stage);
-      result.push({
-        id: `img-${result.length + 1}-${catalogPhoto.id}`,
-        tahap: stage,
-        judul: rec.judul?.trim() || catalogPhoto.judul,
-        imageUrl: catalogPhoto.imageUrl,
-        keteranganKonkret: rec.keteranganKonkret?.trim() || catalogPhoto.keteranganDefault,
-        instruksiGuru: rec.instruksiGuru?.trim() || catalogPhoto.instruksiGuruDefault,
-      });
+      if (pid === 'placeholder') {
+        usedStages.add(stage);
+        result.push({
+          id: `img-${result.length + 1}-placeholder-${stage.toLowerCase()}`,
+          tahap: stage,
+          judul: rec.judul?.trim() || `Media Visual: ${label}`,
+          imageUrl: '',
+          keteranganKonkret:
+            rec.keteranganKonkret?.trim() ||
+            `Tempat gambar manual — sisipkan foto asli atau ilustrasi konkret yang berkaitan langsung dengan materi "${label}".`,
+          instruksiGuru:
+            rec.instruksiGuru?.trim() ||
+            `Gunakan gambar nyata ini untuk membantu murid memahami dan mempraktikkan materi "${label}" secara konkret.`,
+        });
+      } else {
+        if (usedCatalogIds.has(pid)) continue;
+        const catalogPhoto = REAL_SLB_PHOTO_LIBRARY.find((p) => p.id === pid);
+        if (!catalogPhoto) continue;
 
-      if (result.length >= 3) break;
+        usedCatalogIds.add(pid);
+        usedStages.add(stage);
+
+        if (isCatalogPhotoStrictlyRelevant(catalogPhoto, mataPelajaran, topik)) {
+          result.push({
+            id: `img-${result.length + 1}-${catalogPhoto.id}`,
+            tahap: stage,
+            judul: rec.judul?.trim() || catalogPhoto.judul,
+            imageUrl: catalogPhoto.imageUrl,
+            keteranganKonkret: rec.keteranganKonkret?.trim() || catalogPhoto.keteranganDefault,
+            instruksiGuru: rec.instruksiGuru?.trim() || catalogPhoto.instruksiGuruDefault,
+          });
+        } else {
+          // Strict guard: never attach an unrelated catalog photo; convert into a clean manual placeholder
+          result.push({
+            id: `img-${result.length + 1}-placeholder-${stage.toLowerCase()}`,
+            tahap: stage,
+            judul: `Media Visual: ${label}`,
+            imageUrl: '',
+            keteranganKonkret: `Tempat gambar manual — sisipkan foto asli atau ilustrasi konkret yang berkaitan langsung dengan materi "${label}".`,
+            instruksiGuru: `Ajak murid mengamati gambar nyata terkait "${label}" dan mengaitkannya dengan kegiatan tahap ${stage}.`,
+          });
+        }
+      }
+
+      if (result.length >= 2) break;
     }
 
-    return result;
+    if (result.length > 0) return result;
   }
 
-  return pickStrictMatchingRealImages(mataPelajaran, topik);
+  const strictMatches = pickStrictMatchingRealImages(mataPelajaran, topik);
+  if (strictMatches.length > 0) return strictMatches;
+
+  return buildContextualPlaceholders(mataPelajaran, topik);
 }

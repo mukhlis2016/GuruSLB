@@ -42,6 +42,9 @@ export interface ResolvedRppCombined {
   metodePembelajaran: string;
   strategiAkomodasi: string;
   kegiatanAwal: string[];
+  memahamiSteps: string[];
+  mengaplikasiSteps: string[];
+  merefleksiSteps: string[];
   materiTeksJudul: string;
   materiTeksIsi: string[];
   kosakataPenting: KosakataPentingItem[];
@@ -100,14 +103,25 @@ export function resolveCombinedRpp(rpp: RppDocument): ResolvedRppCombined {
           'Mampu merespons pertanyaan sederhana secara lisan, isyarat, atau menunjuk kartu gambar.',
         ];
 
-  const kegiatanAwal =
-    rpp.pengalamanBelajar.kegiatanAwal && rpp.pengalamanBelajar.kegiatanAwal.length > 0
-      ? rpp.pengalamanBelajar.kegiatanAwal
-      : [
-          'Pendidik menyambut murid dengan hangat, memastikan kenyamanan posisi duduk, berdoa bersama, dan melakukan presensi.',
-          'Pendidik menyampaikan kesepakatan belajar dan tujuan kegiatan hari ini dengan kalimat singkat serta kartu visual.',
-          'Pendidik melakukan apersepsi sekaligus asesmen awal berbantuan gambar nyata dan benda konkret.',
-        ];
+  const rawKegiatanAwal = Array.isArray(rpp.pengalamanBelajar.kegiatanAwal)
+    ? rpp.pengalamanBelajar.kegiatanAwal.filter((s) => typeof s === 'string' && s.trim().length > 0)
+    : [];
+  const rawMemahami = Array.isArray(rpp.pengalamanBelajar.memahami?.langkahKegiatan)
+    ? rpp.pengalamanBelajar.memahami.langkahKegiatan.filter((s) => typeof s === 'string' && s.trim().length > 0)
+    : [];
+  const memahamiAlreadyOpens =
+    rawMemahami.length > 0 &&
+    /(doa|berdoa|sapa|presensi|membuka pembelajaran|kesepakatan)/i.test(rawMemahami[0]);
+  const memahamiSteps =
+    rawKegiatanAwal.length > 0 && !memahamiAlreadyOpens
+      ? [...rawKegiatanAwal, ...rawMemahami]
+      : rawMemahami;
+
+  const mengaplikasiSteps = Array.isArray(rpp.pengalamanBelajar.mengaplikasi?.langkahKegiatan)
+    ? rpp.pengalamanBelajar.mengaplikasi.langkahKegiatan.filter((s) => typeof s === 'string' && s.trim().length > 0)
+    : [];
+
+  const kegiatanAwal = rawKegiatanAwal;
 
   const materiTeksJudul =
     rpp.pengalamanBelajar.memahami.materiTeksJudul || `Bahan Bacaan & Konsep Konkret: ${topik}`;
@@ -185,15 +199,21 @@ export function resolveCombinedRpp(rpp: RppDocument): ResolvedRppCombined {
     rpp.pengalamanBelajar.merefleksi.pesanMoral ||
     'Ketekunan dan keberanian mencoba setiap hari akan membuat kita semakin terampil dan mandiri.';
 
-  const kegiatanPenutup =
-    rpp.pengalamanBelajar.kegiatanPenutup && rpp.pengalamanBelajar.kegiatanPenutup.length > 0
-      ? rpp.pengalamanBelajar.kegiatanPenutup
-      : [
-          'Pendidik bersama murid menyimpulkan kembali poin penting pembelajaran hari ini secara sederhana.',
-          'Pendidik memberikan apresiasi spesifik atas usaha dan keterlibatan aktif murid.',
-          'Pendidik menyampaikan lembar Tindak Lanjut Rumah–Sekolah (Lampiran 10) kepada orang tua/wali.',
-          'Murid dan pendidik menutup kegiatan pembelajaran dengan doa bersama dan salam.',
-        ];
+  const rawKegiatanPenutup = Array.isArray(rpp.pengalamanBelajar.kegiatanPenutup)
+    ? rpp.pengalamanBelajar.kegiatanPenutup.filter((s) => typeof s === 'string' && s.trim().length > 0)
+    : [];
+  const rawMerefleksi = Array.isArray(rpp.pengalamanBelajar.merefleksi?.langkahKegiatan)
+    ? rpp.pengalamanBelajar.merefleksi.langkahKegiatan.filter((s) => typeof s === 'string' && s.trim().length > 0)
+    : [];
+  const merefleksiAlreadyCloses =
+    rawMerefleksi.length > 0 &&
+    /(doa|salam|menutup pembelajaran|ditutup)/i.test(rawMerefleksi[rawMerefleksi.length - 1]);
+  const merefleksiSteps =
+    rawKegiatanPenutup.length > 0 && !merefleksiAlreadyCloses
+      ? [...rawMerefleksi, ...rawKegiatanPenutup]
+      : rawMerefleksi;
+
+  const kegiatanPenutup = rawKegiatanPenutup;
 
   const ringkasanMateriAjar: RingkasanMateriAjar = rpp.desainPembelajaran.ringkasanMateriAjar || {
     judulTabelA: `A. Konsep Pokok ${rpp.elemen}`,
@@ -453,6 +473,9 @@ export function resolveCombinedRpp(rpp: RppDocument): ResolvedRppCombined {
       rpp.desainPembelajaran.akomodasiPpi?.metodeKhusus ||
       'Analisis Tugas (Task Analysis), prompting bertingkat (Bf → Bv → D → P → Mandiri), dan penguatan positif segera.',
     kegiatanAwal,
+    memahamiSteps,
+    mengaplikasiSteps,
+    merefleksiSteps,
     materiTeksJudul,
     materiTeksIsi,
     kosakataPenting,

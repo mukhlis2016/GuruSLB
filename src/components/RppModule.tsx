@@ -680,13 +680,18 @@ export const RppModule: React.FC<RppModuleProps> = ({
       if (!resp.ok) throw new Error('Unggah gagal');
       const { imageUrl } = await resp.json();
       const materiLabel = selectedRpp.desainPembelajaran.materiPokok || selectedRpp.elemen;
-      await handleSetStagePhoto(
-        stage,
-        imageUrl,
-        `Media Nyata: ${materiLabel}`,
-        `Foto nyata dokumentasi guru yang berkaitan langsung dengan materi ${materiLabel} pada tahap ${stage}.`,
-        `Ajak murid mengamati foto nyata ini dan menghubungkannya dengan benda atau aktivitas pada materi ${materiLabel}.`
-      );
+      const existingCard = selectedRpp.mediaGambarNyata.find((m) => m.tahap === stage);
+      const nextJudul =
+        existingCard?.judul?.trim() || `Media Nyata: ${materiLabel}`;
+      const existingDesc = existingCard?.keteranganKonkret?.trim() || '';
+      const nextDesc =
+        existingDesc && !existingDesc.toLowerCase().startsWith('tempat gambar manual')
+          ? existingDesc
+          : `Foto nyata dokumentasi guru yang berkaitan langsung dengan materi ${materiLabel} pada tahap ${stage}.`;
+      const nextInstruksi =
+        existingCard?.instruksiGuru?.trim() ||
+        `Ajak murid mengamati foto nyata ini dan menghubungkannya dengan benda atau aktivitas pada materi ${materiLabel}.`;
+      await handleSetStagePhoto(stage, imageUrl, nextJudul, nextDesc, nextInstruksi);
       setFeedback(
         `Foto nyata dari perangkat Anda berhasil dipasang pada tahap ${stage}. Klik "Edit Keterangan" bila ingin menyesuaikan judul gambar.`
       );
@@ -788,6 +793,7 @@ export const RppModule: React.FC<RppModuleProps> = ({
 
     if (!card) {
       if (!canModifySelectedRpp) return null;
+      const materiLabel = selectedRpp.desainPembelajaran.materiPokok || selectedRpp.elemen;
       return (
         <div className="no-print my-2 px-3 py-2 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC]">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
@@ -795,6 +801,23 @@ export const RppModule: React.FC<RppModuleProps> = ({
               Tahap <strong>{stage}</strong> tanpa gambar (opsional — pasang hanya jika relevan dengan materi)
             </span>
             <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  handleSetStagePhoto(
+                    stage,
+                    '',
+                    `Media Visual: ${materiLabel}`,
+                    `Tempat gambar manual — sisipkan foto asli atau ilustrasi konkret yang berkaitan langsung dengan materi "${materiLabel}".`,
+                    `Gunakan gambar nyata ini untuk membantu murid mengamati dan mempraktikkan materi "${materiLabel}" pada tahap ${stage}.`
+                  )
+                }
+                className="inline-flex items-center gap-1 font-semibold text-[#1E3A5F] hover:underline cursor-pointer"
+              >
+                <ImageIcon className="w-3.5 h-3.5" />
+                Tambah Tempat Gambar Manual
+              </button>
+              <span className="text-[#CBD5CF]">·</span>
               <button
                 type="button"
                 disabled={uploadingStage === stage}
@@ -823,15 +846,29 @@ export const RppModule: React.FC<RppModuleProps> = ({
       );
     }
 
+    const isPlaceholder = !card.imageUrl;
+
     return (
       <div className="my-4 p-3.5 border border-[#CBD5E1] rounded-lg bg-[#FAFAFA] print-break-avoid">
         <div className="max-w-md mx-auto text-center space-y-2">
-          <img
-            src={card.imageUrl}
-            alt={card.judul}
-            referrerPolicy="no-referrer"
-            className="w-full aspect-[4/3] object-cover rounded border border-[#94A3B8]"
-          />
+          {isPlaceholder ? (
+            <div className="w-full aspect-[4/3] rounded border-2 border-dashed border-[#64748B] bg-white flex flex-col items-center justify-center p-5 text-center gap-2">
+              <ImageIcon className="w-8 h-8 text-[#64748B]" />
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#1E3A5F]">
+                [ Tempat Gambar / Foto Nyata — Lengkapi Manual ]
+              </p>
+              <p className="text-[11px] text-[#475569] max-w-xs leading-relaxed">
+                Tempelkan atau sisipkan foto nyata yang sesuai materi di kotak ini.
+              </p>
+            </div>
+          ) : (
+            <img
+              src={card.imageUrl}
+              alt={card.judul}
+              referrerPolicy="no-referrer"
+              className="w-full aspect-[4/3] object-cover rounded border border-[#94A3B8]"
+            />
+          )}
           <p className="text-xs font-bold text-[#1E3A5F]">
             Gambar {figNum}. {card.judul}
           </p>
@@ -843,6 +880,23 @@ export const RppModule: React.FC<RppModuleProps> = ({
 
         {canModifySelectedRpp && (
           <div className="no-print mt-3 pt-2.5 border-t border-[#E2E8F0] flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              disabled={uploadingStage === stage}
+              onClick={() => {
+                setPendingUploadStage(stage);
+                fileInputRef.current?.click();
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F6E56] hover:underline cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {uploadingStage === stage
+                ? 'Mengunggah...'
+                : isPlaceholder
+                  ? 'Unggah Foto Manual'
+                  : 'Ganti dengan Foto Sendiri'}
+            </button>
+            <span className="text-[#CBD5CF]">·</span>
             <button
               type="button"
               onClick={() =>
@@ -860,23 +914,10 @@ export const RppModule: React.FC<RppModuleProps> = ({
                 setEditingCaptionStage(null);
                 setActiveGalleryStage(isGalleryOpen ? null : stage);
               }}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F6E56] hover:underline cursor-pointer"
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              {isGalleryOpen ? 'Tutup Galeri' : 'Ganti dari Galeri'}
-            </button>
-            <span className="text-[#CBD5CF]">·</span>
-            <button
-              type="button"
-              disabled={uploadingStage === stage}
-              onClick={() => {
-                setPendingUploadStage(stage);
-                fileInputRef.current?.click();
-              }}
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2F3F39] hover:text-[#0F6E56] cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5" />
-              {uploadingStage === stage ? 'Mengunggah...' : 'Unggah Foto Sendiri'}
+              <ImageIcon className="w-3.5 h-3.5" />
+              {isGalleryOpen ? 'Tutup Galeri' : 'Pilih dari Galeri'}
             </button>
             <span className="text-[#CBD5CF]">·</span>
             <button
@@ -885,7 +926,7 @@ export const RppModule: React.FC<RppModuleProps> = ({
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 hover:underline cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              Hapus Gambar
+              {isPlaceholder ? 'Hapus Kotak' : 'Hapus Gambar'}
             </button>
           </div>
         )}
@@ -2142,7 +2183,7 @@ export const RppModule: React.FC<RppModuleProps> = ({
               </table>
             </section>
 
-            {/* ==================== D. PENGALAMAN BELAJAR (DENGAN MATERI & GAMBAR NYATA DI DALAMNYA) ==================== */}
+            {/* ==================== D. PENGALAMAN BELAJAR (MENGALIR: MEMAHAMI -> MENGAPLIKASIKAN -> MEREFLEKSI) ==================== */}
             <section>
               <table className="w-full text-xs border-collapse border border-[#111827] leading-relaxed">
                 <thead>
@@ -2153,32 +2194,18 @@ export const RppModule: React.FC<RppModuleProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {/* ROW 1: KEGIATAN AWAL */}
-                  <tr>
-                    <td className="border border-[#111827] px-3.5 py-3 space-y-2">
-                      <p className="font-bold text-[#111827] bg-[#EDF5FB] border border-[#93B7D8] px-3 py-1">
-                        1. Kegiatan Awal (Berkesadaran &amp; Menggembirakan)
-                      </p>
-                      <ol className="list-decimal list-outside ml-5 space-y-1">
-                        {combined.kegiatanAwal.map((step, i) => (
-                          <li key={i}>{step}</li>
-                        ))}
-                      </ol>
-                    </td>
-                  </tr>
-
-                  {/* ROW 2: MEMAHAMI + MATERI PEMBELAJARAN & KOSAKATA PENTING + GAMBAR NYATA 1 */}
+                  {/* MEMAHAMI + MATERI PEMBELAJARAN & KOSAKATA PENTING + GAMBAR/PLACEHOLDER */}
                   <tr>
                     <td className="border border-[#111827] px-3.5 py-3 space-y-3">
                       <div className="font-bold text-[#111827] bg-[#EDF5FB] border border-[#93B7D8] px-3 py-1 flex items-center justify-between gap-2">
-                        <span>2. Memahami ({selectedRpp.pengalamanBelajar.memahami.prinsip})</span>
+                        <span>Memahami ({selectedRpp.pengalamanBelajar.memahami.prinsip})</span>
                         <span className="font-normal text-[11px] text-[#374151] tabular-nums">
                           {selectedRpp.pengalamanBelajar.memahami.durasi}
                         </span>
                       </div>
 
                       <ol className="list-decimal list-outside ml-5 space-y-1">
-                        {selectedRpp.pengalamanBelajar.memahami.langkahKegiatan.map((step, i) => (
+                        {combined.memahamiSteps.map((step, i) => (
                           <li key={i}>{step}</li>
                         ))}
                       </ol>
@@ -2233,7 +2260,7 @@ export const RppModule: React.FC<RppModuleProps> = ({
                           ))}
                       </div>
 
-                      {/* GAMBAR NYATA KONTEKSTUAL TAHAP MEMAHAMI (HANYA BILA RELEVAN) */}
+                      {/* GAMBAR NYATA KONTEKSTUAL / PLACEHOLDER MANUAL TAHAP MEMAHAMI */}
                       {renderStageRealPhoto('Memahami', stageFigureNumbers.Memahami || 1)}
 
                       {combined.pertanyaanPemantik.length > 0 && (
@@ -2260,18 +2287,18 @@ export const RppModule: React.FC<RppModuleProps> = ({
                     </td>
                   </tr>
 
-                  {/* ROW 3: MENGAPLIKASIKAN + MATERI PANDUAN PRAKTIK KONKRET + GAMBAR NYATA 2 */}
+                  {/* MENGAPLIKASIKAN + MATERI PANDUAN PRAKTIK KONKRET + GAMBAR/PLACEHOLDER */}
                   <tr>
                     <td className="border border-[#111827] px-3.5 py-3 space-y-3">
                       <div className="font-bold text-[#111827] bg-[#EDF5FB] border border-[#93B7D8] px-3 py-1 flex items-center justify-between gap-2">
-                        <span>3. Mengaplikasikan ({selectedRpp.pengalamanBelajar.mengaplikasi.prinsip})</span>
+                        <span>Mengaplikasikan ({selectedRpp.pengalamanBelajar.mengaplikasi.prinsip})</span>
                         <span className="font-normal text-[11px] text-[#374151] tabular-nums">
                           {selectedRpp.pengalamanBelajar.mengaplikasi.durasi}
                         </span>
                       </div>
 
                       <ol className="list-decimal list-outside ml-5 space-y-1">
-                        {selectedRpp.pengalamanBelajar.mengaplikasi.langkahKegiatan.map((step, i) => (
+                        {combined.mengaplikasiSteps.map((step, i) => (
                           <li key={i}>{step}</li>
                         ))}
                       </ol>
@@ -2305,7 +2332,7 @@ export const RppModule: React.FC<RppModuleProps> = ({
                         </div>
                       )}
 
-                      {/* GAMBAR NYATA KONTEKSTUAL TAHAP MENGAPLIKASIKAN (HANYA BILA RELEVAN) */}
+                      {/* GAMBAR NYATA KONTEKSTUAL / PLACEHOLDER MANUAL TAHAP MENGAPLIKASIKAN */}
                       {renderStageRealPhoto('Mengaplikasi', stageFigureNumbers.Mengaplikasi || 1)}
 
                       <p className="text-[11px] bg-[#F1F5F9] border border-[#CBD5E1] rounded px-3 py-2">
@@ -2314,23 +2341,23 @@ export const RppModule: React.FC<RppModuleProps> = ({
                     </td>
                   </tr>
 
-                  {/* ROW 4: MEREFLEKSI + GAMBAR NYATA 3 + PESAN MORAL */}
+                  {/* MEREFLEKSI (MENGALIR HINGGA DOA & SALAM PENUTUP) + PESAN MORAL */}
                   <tr>
                     <td className="border border-[#111827] px-3.5 py-3 space-y-3">
                       <div className="font-bold text-[#111827] bg-[#EDF5FB] border border-[#93B7D8] px-3 py-1 flex items-center justify-between gap-2">
-                        <span>4. Merefleksi ({selectedRpp.pengalamanBelajar.merefleksi.prinsip})</span>
+                        <span>Merefleksi ({selectedRpp.pengalamanBelajar.merefleksi.prinsip})</span>
                         <span className="font-normal text-[11px] text-[#374151] tabular-nums">
                           {selectedRpp.pengalamanBelajar.merefleksi.durasi}
                         </span>
                       </div>
 
                       <ol className="list-decimal list-outside ml-5 space-y-1">
-                        {selectedRpp.pengalamanBelajar.merefleksi.langkahKegiatan.map((step, i) => (
+                        {combined.merefleksiSteps.map((step, i) => (
                           <li key={i}>{step}</li>
                         ))}
                       </ol>
 
-                      {/* GAMBAR NYATA KONTEKSTUAL TAHAP MEREFLEKSI (HANYA BILA RELEVAN) */}
+                      {/* GAMBAR NYATA KONTEKSTUAL / PLACEHOLDER MANUAL TAHAP MEREFLEKSI */}
                       {renderStageRealPhoto('Merefleksi', stageFigureNumbers.Merefleksi || 1)}
 
                       <div className="border-y-2 border-[#2B6CB0] bg-[#F8FBFD] py-2.5 px-5 text-center print-break-avoid">
@@ -2345,20 +2372,6 @@ export const RppModule: React.FC<RppModuleProps> = ({
                       <p className="text-[11px] text-[#374151]">
                         <strong>Dukungan Pendidik:</strong> {selectedRpp.pengalamanBelajar.merefleksi.dukunganGuru}
                       </p>
-                    </td>
-                  </tr>
-
-                  {/* ROW 5: KEGIATAN PENUTUP */}
-                  <tr>
-                    <td className="border border-[#111827] px-3.5 py-3 space-y-2">
-                      <p className="font-bold text-[#111827] bg-[#EDF5FB] border border-[#93B7D8] px-3 py-1">
-                        5. Kegiatan Penutup
-                      </p>
-                      <ol className="list-decimal list-outside ml-5 space-y-1">
-                        {combined.kegiatanPenutup.map((step, i) => (
-                          <li key={i}>{step}</li>
-                        ))}
-                      </ol>
                     </td>
                   </tr>
                 </tbody>
@@ -3153,12 +3166,24 @@ export const RppModule: React.FC<RppModuleProps> = ({
                       className="border-2 border-dashed border-[#4B5563] rounded-lg p-4 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center print-break-avoid"
                     >
                       <div className="sm:col-span-6">
-                        <img
-                          src={card.imageUrl}
-                          alt={card.judul}
-                          referrerPolicy="no-referrer"
-                          className="w-full aspect-[4/3] object-cover rounded border border-[#374151]"
-                        />
+                        {card.imageUrl ? (
+                          <img
+                            src={card.imageUrl}
+                            alt={card.judul}
+                            referrerPolicy="no-referrer"
+                            className="w-full aspect-[4/3] object-cover rounded border border-[#374151]"
+                          />
+                        ) : (
+                          <div className="w-full aspect-[4/3] rounded border-2 border-dashed border-[#64748B] bg-[#F8FAFC] flex flex-col items-center justify-center p-4 text-center gap-1.5">
+                            <ImageIcon className="w-7 h-7 text-[#64748B]" />
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-[#1E3A5F]">
+                              [ Tempat Gambar {idx + 1} — Lengkapi Manual ]
+                            </p>
+                            <p className="text-[10px] text-[#475569]">
+                              Tempelkan foto nyata sesuai materi pada kotak ini.
+                            </p>
+                          </div>
+                        )}
                       </div>
                       <div className="sm:col-span-6 space-y-2">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#1E3A5F]">

@@ -466,7 +466,6 @@ apiRouter.post('/ai/generate-rpp', async (req, res) => {
         pengalamanBelajar: {
           type: 'object',
           properties: {
-            kegiatanAwal: { type: 'array', items: { type: 'string' } },
             memahami: {
               type: 'object',
               properties: {
@@ -543,20 +542,20 @@ apiRouter.post('/ai/generate-rpp', async (req, res) => {
               },
               required: ['prinsip', 'durasi', 'langkahKegiatan', 'pesanMoral', 'dukunganGuru'],
             },
-            kegiatanPenutup: { type: 'array', items: { type: 'string' } },
           },
-          required: ['kegiatanAwal', 'memahami', 'mengaplikasi', 'merefleksi', 'kegiatanPenutup'],
+          required: ['memahami', 'mengaplikasi', 'merefleksi'],
         },
         panduanGambarNyata: {
           type: 'array',
           description:
-            'Daftar 0 hingga maksimal 3 foto nyata dari katalog tersedia yang BENAR-BENAR relevan secara visual dengan materi pokok. WAJIB kosong ([]) jika tidak ada foto katalog yang cocok langsung dengan materi.',
+            'Daftar 1 hingga 2 panduan visual pendukung materi. Pilih photoId katalog HANYA jika objek visual pada foto katalog BENAR-BENAR cocok langsung dengan materi pokok. Jika tidak ada foto katalog yang cocok langsung, WAJIB gunakan photoId "placeholder" agar sistem menampilkan kotak tempat gambar kosong rapi (placeholder) lengkap dengan keterangan gambar yang dapat dilengkapi guru secara manual.',
           items: {
             type: 'object',
             properties: {
               photoId: {
                 type: 'string',
                 enum: [
+                  'placeholder',
                   'uang-rupiah',
                   'bina-diri-cuci-tangan',
                   'komunikasi-benda-nyata',
@@ -759,18 +758,16 @@ Gunakan gaya penulisan yang **RINGKAS, PADAT, OPERASIONAL, DAN MUDAH DIBACA GURU
    - \`tabelTpKktp\`: setiap TP dipasangkan dengan **1–2 KKTP konkret** yang mudah diamati.
    - \`modelPendekatan\`, \`metodePembelajaran\`, \`strategiAkomodasi\`, \`kemitraanPembelajaran\`, \`lingkunganPembelajaran\`, dan \`teknologiDigitalAsistif\`: masing-masing **1 kalimat singkat dan langsung bisa dipraktikkan** sesuai kekhususan ${student.hambatanUtama}.
    - \`akomodasiPpi\`: tetap terisi spesifik sesuai kekhususan murid (setting layanan, modifikasi materi, metode khusus, media bantu) secara ringkas.
-4. **D. PENGALAMAN BELAJAR (PADAT, LANGSUNG PRAKTIK) & ATURAN KETAT GAMBAR NYATA**:
-   - \`kegiatanAwal\`: **2–3 langkah singkat** (doa, sapaan ramah hambatan, apersepsi/asesmen awal).
-   - \`memahami\`: **4–5 langkah singkat operasional** + \`materiTeksJudul\` & \`materiTeksIsi\` (**1–2 paragraf singkat konkret**), \`kosakataPenting\` (**2–3 istilah inti singkat**), \`pertanyaanPemantik\` (**2–3 pertanyaan sederhana**), \`tindakLanjutAsesmenAwal\` (1 kalimat), dan \`dukunganGuru\` (1 kalimat spesifik akomodasi ${student.hambatanUtama}).
-   - \`mengaplikasi\`: **4–5 langkah praktik bertahap** sesuai kekhususan murid + \`materiPraktikJudul\` & \`materiPraktikPanduan\` (2–3 baris singkat) + \`dukunganGuru\` (1 kalimat).
-   - \`merefleksi\`: **3–4 langkah singkat** + \`pesanMoral\` (1 kalimat hangat) + \`dukunganGuru\` (1 kalimat).
-   - \`kegiatanPenutup\`: **2–3 langkah singkat** (kesimpulan bersama, penguatan rumah, doa & salam).
-   - **ATURAN WAJIB \`panduanGambarNyata\`**:
-     * JANGAN PERNAH memaksakan memilih foto yang tidak berkaitan langsung dengan materi pokok dan Tujuan Pembelajaran!
-     * Jika TIDAK ADA satu pun dari 6 foto katalog di atas yang benar-benar menggambarkan objek/aktivitas pada materi ini, WAJIB kembalikan \`panduanGambarNyata: []\` (array kosong).
-     * Jika hanya 1 foto yang cocok langsung, kembalikan 1 item saja — JANGAN menambah foto lain yang tidak nyambung!
-     * \`judul\`, \`keteranganKonkret\`, dan \`instruksiGuru\` WAJIB jujur mendeskripsikan isi visual foto yang dipilih dan relevansinya dengan materi.
-     * Pada \`langkahKegiatan\`, JANGAN menulis "Gambar 1 / Gambar 2 / Gambar 3" apabila tahap tersebut tidak memiliki foto relevan di \`panduanGambarNyata\`.
+4. **D. PENGALAMAN BELAJAR (MENGALIR ALAMI SESUAI PANDUAN PUSKURJAR 2025 — TANPA KEGIATAN AWAL / INTI / PENUTUP) & ATURAN KETAT GAMBAR / PLACEHOLDER**:
+   - **PENTING**: JANGAN memisahkan atau memberi label "Kegiatan Awal", "Kegiatan Inti", maupun "Kegiatan Penutup"! Alur kegiatan mengalir langsung dalam 3 tahap Pembelajaran Mendalam: **Memahami** → **Mengaplikasikan** → **Merefleksi** seperti Contoh Perencanaan Pembelajaran Mendalam BSKAP/Puskurjar 2025.
+   - \`memahami\`: **5–7 langkah operasional mengalir** yang dimulai secara alami dari pembukaan (kesepakatan belajar, berdoa, saling menyapa, presensi, apersepsi/asesmen awal) lalu mengalir ke pengamatan materi, kosakata, dan tanya jawab + \`materiTeksJudul\` & \`materiTeksIsi\` (**1–2 paragraf singkat konkret**), \`kosakataPenting\` (**2–3 istilah inti singkat**), \`pertanyaanPemantik\` (**2–3 pertanyaan sederhana**), \`tindakLanjutAsesmenAwal\` (1 kalimat), dan \`dukunganGuru\` (1 kalimat spesifik akomodasi ${student.hambatanUtama}).
+   - \`mengaplikasi\`: **4–6 langkah praktik bertahap** yang mengalir dari latihan terbimbing, unjuk kerja konkret, hingga apresiasi positif + \`materiPraktikJudul\` & \`materiPraktikPanduan\` (2–3 baris singkat) + \`dukunganGuru\` (1 kalimat).
+   - \`merefleksi\`: **4–5 langkah mengalir** dari refleksi perasaan & pemahaman murid, pesan moral/motivasi, kesimpulan singkat, hingga menutup pembelajaran secara alami dengan doa dan salam + \`pesanMoral\` (1 kalimat hangat) + \`dukunganGuru\` (1 kalimat).
+   - **ATURAN WAJIB \`panduanGambarNyata\` (RELEVAN ATAU PLACEHOLDER MANUAL)**:
+     * JANGAN PERNAH memaksakan memilih foto katalog yang tidak berkaitan langsung dengan materi pokok dan Tujuan Pembelajaran!
+     * Pilih salah satu dari 6 \`photoId\` katalog HANYA apabila objek yang terlihat pada foto tersebut benar-benar sama dengan materi yang dipelajari.
+     * Untuk materi lain yang TIDAK memiliki kecocokan langsung di katalog (misalnya cerita fabel/hewan, angka jam, tata busana, olahraga, puisi, sejarah, kalimat fakta, dll.), WAJIB berikan **1–2 item dengan \`photoId: "placeholder"\`** (pada tahap \`Memahami\` dan/atau \`Mengaplikasi\`) agar dokumen menampilkan kotak tempat gambar rapi yang siap dilengkapi guru secara manual.
+     * Pada \`placeholder\`, isi \`judul\` sesuai materi, \`keteranganKonkret\` menjelaskan secara spesifik gambar/foto apa yang disarankan untuk ditempel/disisipkan guru, dan \`instruksiGuru\` menjelaskan cara guru memakai gambar tersebut saat mengajar.
 5. **E. ASESMEN & REFLEKSI RINGKAS (LANGSUNG MENYATU DI DOKUMEN INTI)**:
    - \`asesmenAwal\`, \`daftarPertanyaanAwal\` (3 perintah/pertanyaan singkat), \`kriteriaPrasyarat\` (1 kalimat jelas seperti contoh BSKAP).
    - \`formatif\`: teknik & instrumen ringkas, \`daftarCeklis\` (3–4 butir observasi singkat), \`tindakLanjutFormatif\` (2 butir singkat).
@@ -782,18 +779,16 @@ SYARAT KETAT ISI DOKUMEN KOMBINASI:
 1. **judul** & **materiPokok**: \`judul\` operasional ramah anak, \`materiPokok\` nama materi ringkas untuk baris "Materi" dan kop Lampiran.
 2. **B. IDENTIFIKASI**: Isi \`kompetensiAwalReseptif\` (2–3 butir), \`kompetensiAwalProduktif\` (2–3 butir), \`minatBelajar\`, dan \`kebutuhanBelajar\` secara spesifik merujuk profil murid.
 3. **C. DESAIN PEMBELAJARAN**: Isi \`tabelTpKktp\` (TP dipasangkan dengan 2 KKTP operasional), pecah \`Praktik Pedagogis\` menjadi \`modelPendekatan\`, \`metodePembelajaran\`, dan \`strategiAkomodasi\`, serta lengkapi Kemitraan, Lingkungan, Pemanfaatan Digital, dan Akomodasi PPI.
-4. **D. PENGALAMAN BELAJAR & ATURAN KETAT GAMBAR NYATA**:
-   - \`kegiatanAwal\`: 3–4 langkah pembukaan, doa, kesepakatan kelas, apersepsi & asesmen awal.
-   - \`memahami\`: 5–7 langkah operasional + **\`materiTeksJudul\`**, **\`materiTeksIsi\`** (2–4 paragraf/poin bahan bacaan atau konsep konkret yang langsung dibaca/diamati murid), **\`kosakataPenting\`** (3 kata/istilah kunci lengkap dengan arti sederhana & contoh nyata sehari-hari), \`pertanyaanPemantik\` (3–4 kalimat dalam tanda kutip), dan \`tindakLanjutAsesmenAwal\`.
-   - \`mengaplikasi\`: 5–6 langkah praktik bertahap + **\`materiPraktikJudul\`** dan **\`materiPraktikPanduan\`** (3–4 baris tabel objek/tahap vs instruksi konkret yang diperagakan murid).
-   - \`merefleksi\`: 4–5 langkah evaluasi diri murid + \`pesanMoral\` yang hangat.
-   - \`kegiatanPenutup\`: 3–4 langkah menyimpulkan bersama, apresiasi, penguatan tindak lanjut rumah, doa & salam.
-   - **ATURAN WAJIB \`panduanGambarNyata\`**:
-     * JANGAN PERNAH memaksakan memilih foto yang tidak berkaitan langsung dengan materi pokok dan Tujuan Pembelajaran!
-     * Jika TIDAK ADA satu pun dari 6 foto katalog di atas yang benar-benar menggambarkan objek/aktivitas pada materi ini (misalnya materi tata busana, olahraga senam, puisi, angka jam, komputer, seni musik, sejarah, dll.), WAJIB kembalikan \`panduanGambarNyata: []\` (array kosong).
-     * Jika hanya 1 foto yang cocok langsung (misalnya hanya "uang-rupiah" untuk materi uang), kembalikan 1 item saja — JANGAN menambah 2 foto lain yang tidak nyambung!
-     * \`judul\`, \`keteranganKonkret\`, dan \`instruksiGuru\` WAJIB jujur mendeskripsikan isi visual foto yang dipilih dan relevansinya dengan materi (jangan mengarang benda yang tidak ada di foto).
-     * Pada \`langkahKegiatan\`, JANGAN menulis "Gambar 1 / Gambar 2 / Gambar 3" apabila tahap tersebut tidak memiliki foto relevan di \`panduanGambarNyata\`.
+4. **D. PENGALAMAN BELAJAR (MENGALIR ALAMI SESUAI PANDUAN PUSKURJAR 2025 — TANPA KEGIATAN AWAL / INTI / PENUTUP) & ATURAN KETAT GAMBAR / PLACEHOLDER**:
+   - **PENTING**: JANGAN memisahkan atau memberi label "Kegiatan Awal", "Kegiatan Inti", maupun "Kegiatan Penutup"! Alur kegiatan mengalir langsung dalam 3 tahap Pembelajaran Mendalam: **Memahami** → **Mengaplikasikan** → **Merefleksi** seperti Contoh Perencanaan Pembelajaran Mendalam BSKAP/Puskurjar 2025.
+   - \`memahami\`: **7–9 langkah operasional mengalir** yang diawali secara alami dengan pembukaan (kesepakatan belajar, pembiasaan berdoa, saling menyapa, presensi, apersepsi & asesmen awal) lalu berlanjut ke penyajian materi, eksplorasi kosakata, dan tanya jawab + **\`materiTeksJudul\`**, **\`materiTeksIsi\`** (2–4 paragraf/poin bahan bacaan atau konsep konkret yang langsung dibaca/diamati murid), **\`kosakataPenting\`** (3 kata/istilah kunci lengkap dengan arti sederhana & contoh nyata sehari-hari), \`pertanyaanPemantik\` (3–4 kalimat dalam tanda kutip), dan \`tindakLanjutAsesmenAwal\`.
+   - \`mengaplikasi\`: **5–7 langkah praktik bertahap** yang mengalir dari demonstrasi, latihan terbimbing, pengerjaan LKPD/unjuk kerja konkret, hingga apresiasi positif + **\`materiPraktikJudul\`** dan **\`materiPraktikPanduan\`** (3–4 baris tabel objek/tahap vs instruksi konkret yang diperagakan murid).
+   - \`merefleksi\`: **5–7 langkah mengalir** dari evaluasi diri/berbagi pengalaman belajar, menyampaikan perasaan, pesan moral/motivasi, menyimpulkan pembelajaran bersama, penyampaian tindak lanjut rumah, hingga menutup pembelajaran dengan doa dan salam + \`pesanMoral\` yang hangat.
+   - **ATURAN WAJIB \`panduanGambarNyata\` (RELEVAN ATAU PLACEHOLDER MANUAL)**:
+     * JANGAN PERNAH memaksakan memilih foto katalog yang tidak berkaitan langsung dengan materi pokok dan Tujuan Pembelajaran!
+     * Pilih salah satu dari 6 \`photoId\` katalog HANYA apabila objek visual yang ada di foto tersebut benar-benar menggambarkan materi ini.
+     * Jika TIDAK ADA foto katalog yang cocok langsung (misalnya cerita fabel/hewan, tata busana, olahraga senam, puisi, angka jam, komputer, seni musik, sejarah, kalimat fakta, dll.), WAJIB berikan **1–2 item dengan \`photoId: "placeholder"\`** (pada tahap \`Memahami\` dan/atau \`Mengaplikasi\`) agar tersedia kotak tempat gambar kosong rapi (placeholder) yang dapat dilengkapi guru secara manual.
+     * Pada \`placeholder\`, isi \`judul\` sesuai materi, \`keteranganKonkret\` menjelaskan gambar/foto nyata apa yang disarankan untuk ditempel/disisipkan guru secara manual, dan \`instruksiGuru\` menjelaskan pemanfaatannya di kelas.
 5. **LAMPIRAN PERENCANAAN PEMBELAJARAN (1–11) LENGKAP & KONKRET**:
    - \`ringkasanMateriAjar\` (Lampiran 1): \`tabelA\` (3 baris: Konsep | Ciri sederhana | Contoh konkret), \`tabelB\` (3–4 baris: Istilah/Proses | Penjelasan | Contoh sehari-hari), \`catatanPembelajaran\`.
    - \`mediaAlatKeselamatan\` (Lampiran 2): 4–6 baris termasuk baris terakhir \`Keselamatan\` (aturan aman praktik SLB).
@@ -853,7 +848,8 @@ MATA PELAJARAN, CP & TUJUAN PEMBELAJARAN:
 ${(selectedTpTexts || []).map((t: string, i: number) => `${i + 1}. ${t}`).join('\n')}
 - Catatan Tambahan Guru: ${catatanTambahan || (isSimpleMode ? 'Buat ringkas, operasional, dan tetap sesuai kekhususan murid SLB.' : 'Tekankan materi ajar konkret, keselamatan praktik, dan LKPD adaptif.')}
 
-KATALOG FOTO NYATA TERSEDIA DI SISTEM (HANYA 6 FOTO INI YANG ADA):
+KATALOG FOTO NYATA TERSEDIA DI SISTEM (HANYA 6 FOTO INI + OPSI PLACEHOLDER):
+0. photoId: "placeholder" -> Kotak tempat gambar kosong rapi (placeholder) untuk dilengkapi guru secara manual. GUNAKAN INI kapan pun tidak ada foto katalog 1–6 yang benar-benar sesuai objek materi!
 1. photoId: "uang-rupiah" -> Foto pecahan uang kertas Rupiah (Rp1.000, Rp2.000, Rp5.000, Rp10.000) dan uang logam di meja. Cocok HANYA untuk materi mengenal uang Rupiah, nominal uang, belanja/transaksi jual beli.
 2. photoId: "bina-diri-cuci-tangan" -> Foto tangan mencuci dengan sabun berbusa di bawah air mengalir di wastafel. Cocok HANYA untuk materi cuci tangan, kebersihan/bina diri, wudu, atau air mengalir.
 3. photoId: "komunikasi-benda-nyata" -> Foto 5 benda sehari-hari (apel merah, gelas air, sendok kayu, sikat gigi, buku catatan) di meja. Cocok HANYA untuk materi mengenal kosakata/nama benda sehari-hari, perintah mengambil benda, atau mengelompokkan benda konkret.
@@ -1125,20 +1121,16 @@ function buildFallbackRppContent(
       },
     },
     pengalamanBelajar: {
-      kegiatanAwal: [
-        'Pendidik menyambut murid dengan hangat, memastikan posisi duduk nyaman, serta mengawali pembelajaran dengan berdoa dan presensi.',
-        'Pendidik menyampaikan kesepakatan kelas dan tujuan belajar hari ini dengan kalimat pendek serta dukungan kartu visual.',
-        'Pendidik melakukan apersepsi sekaligus asesmen awal menggunakan gambar nyata dan benda konkret di atas meja belajar.',
-      ],
       memahami: {
         prinsip: 'berkesadaran dan menggembirakan',
-        durasi: '15 menit',
+        durasi: '20 menit',
         langkahKegiatan: [
-          'Pendidik memperlihatkan media konkret atau alat peraga terkait materi sejajar pandangan mata murid di atas meja belajar.',
-          'Murid mengamati objek konkret dan menyimak bahan bacaan/penjelasan singkat yang dibacakan pendidik secara perlahan.',
+          'Murid dan pendidik membuka pembelajaran dengan kesepakatan kelas, pembiasaan berdoa, saling menyapa, dan melakukan presensi dengan hangat.',
+          'Pendidik menyampaikan tujuan belajar hari ini secara singkat dengan dukungan media visual atau benda konkret di atas meja belajar.',
+          'Pendidik memperlihatkan media konkret/gambar terkait materi sebagai apersepsi sekaligus asesmen awal, dan murid mengamati dengan tenang.',
+          'Murid menyimak bahan bacaan atau penjelasan singkat yang dibacakan pendidik secara perlahan sambil memperhatikan objek nyata di sekitar.',
           'Murid menjawab pertanyaan pemantik tentang benda atau kegiatan yang diamati secara lisan, isyarat, atau menunjuk pilihan visual.',
-          'Pendidik mengenalkan 3 kosakata/konsep penting secara konkret dengan mencontohkan langsung menggunakan benda nyata di kelas.',
-          'Murid mengulangi kata kunci dan menunjukkan contoh konkret yang sesuai secara bergantian.',
+          'Pendidik mengenalkan 3 kosakata/konsep penting secara konkret menggunakan contoh nyata di kelas, lalu murid mengulangi dan menunjuk contohnya secara bergantian.',
         ],
         materiTeksJudul: `Bahan Bacaan & Konsep Konkret: ${topik}`,
         materiTeksIsi: [
@@ -1162,7 +1154,7 @@ function buildFallbackRppContent(
       },
       mengaplikasi: {
         prinsip: 'bermakna dan menggembirakan',
-        durasi: '35 menit',
+        durasi: '30 menit',
         langkahKegiatan: [
           'Pendidik mendemonstrasikan langkah-langkah praktik utama secara perlahan menggunakan benda konkret di atas meja kerja.',
           'Murid mengerjakan LKPD 1 (mengenali/mengelompokkan objek konkret) secara terbimbing sesuai moda komunikasinya.',
@@ -1184,20 +1176,16 @@ function buildFallbackRppContent(
         durasi: '10 menit',
         langkahKegiatan: [
           'Murid dan pendidik meninjau kembali hasil kerja/praktik yang telah diselesaikan bersama.',
-          'Murid menyampaikan perasaannya dan mengisi Lembar Refleksi Murid (Lampiran 9: Bisa sendiri / Dengan bantuan / Belum serta ekspresi Senang / Biasa / Sulit).',
-          'Murid berbagi hal yang paling disukai dan bagian yang masih terasa sulit dengan bahasa lisan, isyarat, atau menunjuk pilihan.',
-          'Pendidik menyampaikan pesan moral tentang pentingnya ketekunan dan kemandirian.',
+          'Murid menyampaikan perasaannya terhadap pembelajaran hari ini dan mengisi Lembar Refleksi Murid secara lisan, isyarat, atau menunjuk kartu ekspresi.',
+          'Murid berbagi hal yang paling disukai dan bagian yang masih perlu dilatih kembali bersama pendidik.',
+          'Pendidik bersama murid menyimpulkan poin utama pembelajaran dan menyampaikan pesan moral serta motivasi belajar.',
+          'Pendidik menyampaikan panduan Tindak Lanjut Rumah–Sekolah agar dapat dipraktikkan dengan aman bersama orang tua.',
+          'Murid dan pendidik menutup pembelajaran dengan doa bersama dan salam hangat.',
         ],
         pesanMoral:
           'Ketekunan dan keberanian mencoba setiap hari akan membuat kita semakin terampil dan mandiri. Jangan pernah ragu untuk berlatih bersama guru dan orang tua.',
         dukunganGuru: 'Hargai setiap kemajuan kecil murid dengan umpan balik positif yang konkret dan hangat.',
       },
-      kegiatanPenutup: [
-        'Pendidik bersama murid menyimpulkan kembali poin utama pembelajaran hari ini secara singkat.',
-        'Pendidik memberikan apresiasi/penguatan positif atas usaha dan keterlibatan aktif murid.',
-        'Pendidik menjelaskan lembar Tindak Lanjut Rumah–Sekolah (Lampiran 10) agar dapat dipraktikkan dengan aman bersama orang tua.',
-        'Pembelajaran ditutup dengan doa bersama dan salam hangat.',
-      ],
     },
     panduanGambarNyata: null,
     analisisTugasPpi: [
