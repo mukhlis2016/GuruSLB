@@ -487,3 +487,61 @@ export interface AttendanceRecord {
   updatedAt?: unknown;
 }
 
+export interface ProtaPromesWeekCell {
+  bulan: string;
+  minggu: 1 | 2 | 3 | 4 | 5;
+  jp: number;
+}
+
+export interface ProtaPromesRow {
+  id: string;
+  urutan: number;
+  kodeAtp: string;
+  elemen: string;
+  cpKode: string;
+  cpTeks: string;
+  faseCp: FaseDiksus;
+  lingkupMateri: string;
+  rumusanTp: string;
+  alurAtp: string;
+  semester: '1' | '2';
+  alokasiJp: number;
+  jadwalMinggu: ProtaPromesWeekCell[];
+  keterangan: string;
+}
+
+export interface PekanEfektifBulan {
+  bulan: string;
+  jumlahPekan: number;
+  pekanTidakEfektif: number;
+  keterangan: string;
+}
+
+export interface ProtaPromesDoc {
+  id: string;
+  ownerId: string;
+  judul: string;
+  sourceType: 'pemetaan-atp' | 'tp-docs' | 'gabungan';
+  sourceMappingId: string;
+  sourceTpIds: string[];
+  namaGuru: string;
+  nipGuru: string;
+  satuanPendidikan: string;
+  tahunPelajaran: string;
+  jenjang: JenjangSLB;
+  faseUtama: FaseDiksus;
+  mataPelajaran: string;
+  kelasRombel: string;
+  jpPerMinggu: number;
+  targetMuridRingkasan: string;
+  pekanEfektifSem1: PekanEfektifBulan[];
+  pekanEfektifSem2: PekanEfektifBulan[];
+  rows: ProtaPromesRow[];
+  totalJpSem1: number;
+  totalJpSem2: number;
+  totalJpTahun: number;
+  catatanProgram: string;
+  status: 'draf' | 'final';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}

@@ -22,6 +22,7 @@ export type NavSection =
   | 'daftar-hadir'
   | 'cp-tp'
   | 'pemetaan-atp'
+  | 'prota-promes'
   | 'rpp'
   | 'asesmen'
   | 'refleksi'
@@ -131,6 +132,13 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
           >
             Pemetaan CP, TP &amp; ATP
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('prota-promes')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
+          >
+            Prota &amp; Promes
           </button>
         </div>
       </div>

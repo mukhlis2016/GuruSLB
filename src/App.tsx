@@ -3,6 +3,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   BookOpen,
   CalendarCheck,
+  CalendarRange,
   ClipboardCheck,
   FileSpreadsheet,
   FileText,
@@ -27,6 +28,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelpDeskFloat } from './components/HelpDeskFloat';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PemetaanCpTpAtpModule } from './components/PemetaanCpTpAtpModule';
+import { ProtaPromesModule } from './components/ProtaPromesModule';
 import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallPrompt';
 import { RppModule } from './components/RppModule';
 import { StudentsModule } from './components/StudentsModule';
@@ -48,6 +50,7 @@ import {
   listAttendanceRecordsPage,
   listCpTpAtpMappingsPage,
   listPendingTeacherCandidates,
+  listProtaPromesDocsPage,
   listRppDocsPage,
   listStudentsPage,
   listTeacherAccessPage,
@@ -60,6 +63,7 @@ import {
   AssessmentRecord,
   AttendanceRecord,
   CpTpAtpMappingDoc,
+  ProtaPromesDoc,
   RppDocument,
   Student,
   TeacherAccess,
@@ -118,6 +122,14 @@ function MainApp() {
   const [attendanceLoadedOnce, setAttendanceLoadedOnce] = useState(false);
   const [loadingInitialAttendance, setLoadingInitialAttendance] = useState(false);
   const [loadingMoreAttendance, setLoadingMoreAttendance] = useState(false);
+
+  // Lazy-loaded Program Tahunan & Program Semester (Prota & Promes)
+  const [protaPromesDocs, setProtaPromesDocs] = useState<ProtaPromesDoc[]>([]);
+  const [protaPromesCursor, setProtaPromesCursor] = useState<FirestoreCursor>(null);
+  const [protaPromesHasMore, setProtaPromesHasMore] = useState(false);
+  const [protaPromesLoadedOnce, setProtaPromesLoadedOnce] = useState(false);
+  const [loadingInitialProtaPromes, setLoadingInitialProtaPromes] = useState(false);
+  const [loadingMoreProtaPromes, setLoadingMoreProtaPromes] = useState(false);
 
   // Admin Teacher Access (lazy-loaded paginated list + lightweight pending queue)
   const [pendingCandidates, setPendingCandidates] = useState<TeacherAccess[]>([]);
@@ -368,6 +380,48 @@ function MainApp() {
     }
   }, [user, effectiveViewAll, attendanceHasMore, loadingMoreAttendance, attendanceCursor]);
 
+  const refreshProtaPromesDocs = useCallback(
+    async (uidOverride?: string, viewAllOverride?: boolean) => {
+      const targetUid = uidOverride ?? user?.uid;
+      if (!targetUid) return;
+      const targetViewAll = viewAllOverride ?? effectiveViewAll;
+      setLoadingInitialProtaPromes(true);
+      try {
+        const res = await listProtaPromesDocsPage(targetUid, targetViewAll, null, DEFAULT_PAGE_SIZE);
+        setProtaPromesDocs(res.items);
+        setProtaPromesCursor(res.lastDoc);
+        setProtaPromesHasMore(res.hasMore);
+        setProtaPromesLoadedOnce(true);
+      } catch (err) {
+        console.error('Error loading Prota & Promes docs:', err);
+      } finally {
+        setLoadingInitialProtaPromes(false);
+      }
+    },
+    [user, effectiveViewAll]
+  );
+
+  const handleLoadMoreProtaPromes = useCallback(async () => {
+    if (!user || !protaPromesHasMore || loadingMoreProtaPromes || !protaPromesCursor) return;
+    setLoadingMoreProtaPromes(true);
+    try {
+      const next = await listProtaPromesDocsPage(
+        user.uid,
+        effectiveViewAll,
+        protaPromesCursor,
+        DEFAULT_PAGE_SIZE
+      );
+      setProtaPromesDocs((prev) => {
+        const ids = new Set(prev.map((x) => x.id));
+        return [...prev, ...next.items.filter((x) => !ids.has(x.id))];
+      });
+      setProtaPromesCursor(next.lastDoc);
+      setProtaPromesHasMore(next.hasMore);
+    } finally {
+      setLoadingMoreProtaPromes(false);
+    }
+  }, [user, effectiveViewAll, protaPromesHasMore, loadingMoreProtaPromes, protaPromesCursor]);
+
   const verifyUserAccess = useCallback(
     async (firebaseUser: User | null) => {
       if (!firebaseUser) {
@@ -382,6 +436,10 @@ function MainApp() {
         setAttendanceCursor(null);
         setAttendanceHasMore(false);
         setAttendanceLoadedOnce(false);
+        setProtaPromesDocs([]);
+        setProtaPromesCursor(null);
+        setProtaPromesHasMore(false);
+        setProtaPromesLoadedOnce(false);
         setGateStatus('signed_out');
         setAccessDeniedReason(null);
         setAuthLoading(false);
@@ -500,6 +558,27 @@ function MainApp() {
     refreshAttendanceRecords,
   ]);
 
+  // Lazy-load paginated protaPromesDocs ONLY when user opens Prota & Promes tab
+  useEffect(() => {
+    if (
+      user &&
+      gateStatus === 'authorized' &&
+      activeSection === 'prota-promes' &&
+      !protaPromesLoadedOnce &&
+      !loadingInitialProtaPromes
+    ) {
+      refreshProtaPromesDocs(user.uid, effectiveViewAll);
+    }
+  }, [
+    user,
+    gateStatus,
+    activeSection,
+    protaPromesLoadedOnce,
+    loadingInitialProtaPromes,
+    effectiveViewAll,
+    refreshProtaPromesDocs,
+  ]);
+
   const handleToggleAdminScope = async (nextScope: 'mine' | 'all') => {
     if (!user || !isAdmin || nextScope === adminScope) return;
     setAdminScope(nextScope);
@@ -507,6 +586,9 @@ function MainApp() {
     await loadDomainData(user.uid, nextViewAll);
     if (attendanceLoadedOnce) {
       await refreshAttendanceRecords(user.uid, nextViewAll);
+    }
+    if (protaPromesLoadedOnce) {
+      await refreshProtaPromesDocs(user.uid, nextViewAll);
     }
   };
 
@@ -617,6 +699,7 @@ function MainApp() {
     { id: 'daftar-hadir', label: 'Daftar Hadir Murid', icon: CalendarCheck },
     { id: 'cp-tp', label: 'CP 2025 & Rumus TP', icon: BookOpen },
     { id: 'pemetaan-atp', label: 'Pemetaan CP, TP & ATP', icon: FileSpreadsheet },
+    { id: 'prota-promes', label: 'Prota & Promes', icon: CalendarRange },
     { id: 'rpp', label: 'Perencanaan Pembelajaran', icon: FileText },
     { id: 'asesmen', label: 'Asesmen Formatif–Sumatif', icon: ClipboardCheck },
     { id: 'refleksi', label: 'Lembar Refleksi', icon: MessageSquareHeart },
@@ -864,6 +947,25 @@ function MainApp() {
                   loadingMore={loadingMoreMappings}
                   onLoadMore={handleLoadMoreMappings}
                   onRefresh={handleRefreshWorkspace}
+                />
+              )}
+
+              {activeSection === 'prota-promes' && (
+                <ProtaPromesModule
+                  uid={user.uid}
+                  isAdmin={isAdmin}
+                  teacherName={teacherDisplayName}
+                  teacherProfile={teacherProfile}
+                  students={students}
+                  tpDocs={tpDocs}
+                  mappings={cpTpAtpMappings}
+                  protaPromesDocs={protaPromesDocs}
+                  loadingInitial={loadingInitialProtaPromes}
+                  hasMore={protaPromesHasMore}
+                  loadingMore={loadingMoreProtaPromes}
+                  onLoadMore={handleLoadMoreProtaPromes}
+                  onRefresh={() => refreshProtaPromesDocs(user.uid, effectiveViewAll)}
+                  onNavigate={setActiveSection}
                 />
               )}
 

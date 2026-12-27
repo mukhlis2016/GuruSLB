@@ -26,6 +26,7 @@ import {
   AssessmentRecord,
   AttendanceRecord,
   CpTpAtpMappingDoc,
+  ProtaPromesDoc,
   RppDocument,
   Student,
   TeacherAccess,
@@ -962,6 +963,175 @@ export async function deleteAttendanceRecord(recordId: string): Promise<void> {
   const path = `attendanceRecords/${recordId}`;
   try {
     await deleteDoc(doc(db, 'attendanceRecords', recordId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==================== PROGRAM TAHUNAN (PROTA) & PROGRAM SEMESTER (PROMES) ====================
+function sanitizeProtaPromesPayload(
+  payload: Omit<ProtaPromesDoc, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+) {
+  const safeRows = payload.rows.slice(0, 40).map((row, idx) => ({
+    id: String(row.id || `pp_row_${idx + 1}`).slice(0, 80),
+    urutan: idx + 1,
+    kodeAtp: String(row.kodeAtp || `ATP.${idx + 1}`).trim().slice(0, 40),
+    elemen: String(row.elemen || '-').trim().slice(0, 160),
+    cpKode: String(row.cpKode || '').trim().slice(0, 60),
+    cpTeks: String(row.cpTeks || '').trim().slice(0, 3000),
+    faseCp: row.faseCp,
+    lingkupMateri: String(row.lingkupMateri || '-').trim().slice(0, 240),
+    rumusanTp: String(row.rumusanTp || '-').trim().slice(0, 1000),
+    alurAtp: String(row.alurAtp || '').trim().slice(0, 1000),
+    semester: (row.semester === '2' ? '2' : '1') as '1' | '2',
+    alokasiJp: Math.max(1, Math.min(80, Number(row.alokasiJp) || 2)),
+    jadwalMinggu: Array.isArray(row.jadwalMinggu)
+      ? row.jadwalMinggu
+          .filter((cell) => cell && Number(cell.jp) > 0)
+          .slice(0, 30)
+          .map((cell) => ({
+            bulan: String(cell.bulan || '').slice(0, 20),
+            minggu: (Math.max(1, Math.min(5, Number(cell.minggu) || 1)) as 1 | 2 | 3 | 4 | 5),
+            jp: Math.max(1, Math.min(40, Number(cell.jp) || 1)),
+          }))
+      : [],
+    keterangan: String(row.keterangan || '').trim().slice(0, 500),
+  }));
+
+  const safeSem1 = (payload.pekanEfektifSem1 || []).slice(0, 8).map((p) => ({
+    bulan: String(p.bulan || '').trim().slice(0, 30),
+    jumlahPekan: Math.max(1, Math.min(6, Number(p.jumlahPekan) || 4)),
+    pekanTidakEfektif: Math.max(0, Math.min(6, Number(p.pekanTidakEfektif) || 0)),
+    keterangan: String(p.keterangan || '').trim().slice(0, 200),
+  }));
+
+  const safeSem2 = (payload.pekanEfektifSem2 || []).slice(0, 8).map((p) => ({
+    bulan: String(p.bulan || '').trim().slice(0, 30),
+    jumlahPekan: Math.max(1, Math.min(6, Number(p.jumlahPekan) || 4)),
+    pekanTidakEfektif: Math.max(0, Math.min(6, Number(p.pekanTidakEfektif) || 0)),
+    keterangan: String(p.keterangan || '').trim().slice(0, 200),
+  }));
+
+  const totalJpSem1 = Math.min(
+    1000,
+    safeRows
+      .filter((r) => r.semester === '1')
+      .reduce((sum, r) => sum + (Number(r.alokasiJp) || 0), 0)
+  );
+  const totalJpSem2 = Math.min(
+    1000,
+    safeRows
+      .filter((r) => r.semester === '2')
+      .reduce((sum, r) => sum + (Number(r.alokasiJp) || 0), 0)
+  );
+  const totalJpTahun = Math.min(2000, totalJpSem1 + totalJpSem2);
+
+  const safeTitle = (payload.judul || `Prota & Promes ${payload.mataPelajaran}`).trim();
+  const safeGuru = (payload.namaGuru || 'Guru SLB').trim();
+  const safeSchool = (payload.satuanPendidikan || 'SLB Negeri').trim();
+  const safeYear = (payload.tahunPelajaran || '2026/2027').trim();
+
+  return {
+    judul: (safeTitle.length >= 3 ? safeTitle : 'Program Tahunan & Semester').slice(0, 240),
+    sourceType: payload.sourceType || ('pemetaan-atp' as const),
+    sourceMappingId: String(payload.sourceMappingId || '').trim().slice(0, 128),
+    sourceTpIds: Array.isArray(payload.sourceTpIds)
+      ? payload.sourceTpIds.map((x) => String(x || '').slice(0, 128)).filter(Boolean).slice(0, 30)
+      : [],
+    namaGuru: (safeGuru.length >= 2 ? safeGuru : 'Guru SLB').slice(0, 120),
+    nipGuru: String(payload.nipGuru || '').trim().slice(0, 40),
+    satuanPendidikan: (safeSchool.length >= 2 ? safeSchool : 'SLB Negeri').slice(0, 160),
+    tahunPelajaran: (safeYear.length >= 4 ? safeYear : '2026/2027').slice(0, 30),
+    jenjang: payload.jenjang,
+    faseUtama: payload.faseUtama,
+    mataPelajaran: (payload.mataPelajaran || 'Mata Pelajaran SLB').trim().slice(0, 120),
+    kelasRombel: String(payload.kelasRombel || '').trim().slice(0, 80),
+    jpPerMinggu: Math.max(1, Math.min(40, Number(payload.jpPerMinggu) || 2)),
+    targetMuridRingkasan: String(payload.targetMuridRingkasan || '').trim().slice(0, 400),
+    pekanEfektifSem1: safeSem1,
+    pekanEfektifSem2: safeSem2,
+    rows: safeRows,
+    totalJpSem1,
+    totalJpSem2,
+    totalJpTahun,
+    catatanProgram: String(payload.catatanProgram || '').trim().slice(0, 2000),
+    status: (payload.status === 'draf' ? 'draf' : 'final') as 'draf' | 'final',
+  };
+}
+
+export async function listProtaPromesDocsPage(
+  uid: string,
+  viewAllForAdmin: boolean,
+  cursor: FirestoreCursor = null,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<PaginatedResult<ProtaPromesDoc>> {
+  const path = 'protaPromesDocs';
+  try {
+    const constraints = viewAllForAdmin
+      ? cursor
+        ? [startAfter(cursor), limit(pageSize + 1)]
+        : [limit(pageSize + 1)]
+      : cursor
+      ? [where('ownerId', '==', uid), startAfter(cursor), limit(pageSize + 1)]
+      : [where('ownerId', '==', uid), limit(pageSize + 1)];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<ProtaPromesDoc, 'id'>),
+    }));
+    return {
+      items,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createProtaPromesDoc(
+  uid: string,
+  payload: Omit<ProtaPromesDoc, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<ProtaPromesDoc> {
+  const id = makeDocId('pp');
+  const path = `protaPromesDocs/${id}`;
+  try {
+    const clean = sanitizeProtaPromesPayload(payload);
+    const data = {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'protaPromesDocs', id), data);
+    return { id, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateProtaPromesDoc(
+  docId: string,
+  patch: Omit<ProtaPromesDoc, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const path = `protaPromesDocs/${docId}`;
+  try {
+    const clean = sanitizeProtaPromesPayload(patch);
+    await updateDoc(doc(db, 'protaPromesDocs', docId), {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteProtaPromesDoc(docId: string): Promise<void> {
+  const path = `protaPromesDocs/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'protaPromesDocs', docId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

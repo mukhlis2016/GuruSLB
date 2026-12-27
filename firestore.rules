@@ -341,6 +341,50 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidProtaPromesDoc(data) {
+      return data.keys().hasAll([
+          'ownerId', 'judul', 'sourceType', 'sourceMappingId', 'sourceTpIds',
+          'namaGuru', 'nipGuru', 'satuanPendidikan', 'tahunPelajaran', 'jenjang',
+          'faseUtama', 'mataPelajaran', 'kelasRombel', 'jpPerMinggu',
+          'targetMuridRingkasan', 'pekanEfektifSem1', 'pekanEfektifSem2',
+          'rows', 'totalJpSem1', 'totalJpSem2', 'totalJpTahun',
+          'catatanProgram', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'judul', 'sourceType', 'sourceMappingId', 'sourceTpIds',
+          'namaGuru', 'nipGuru', 'satuanPendidikan', 'tahunPelajaran', 'jenjang',
+          'faseUtama', 'mataPelajaran', 'kelasRombel', 'jpPerMinggu',
+          'targetMuridRingkasan', 'pekanEfektifSem1', 'pekanEfektifSem2',
+          'rows', 'totalJpSem1', 'totalJpSem2', 'totalJpTahun',
+          'catatanProgram', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.judul is string && data.judul.size() >= 3 && data.judul.size() <= 240
+        && data.sourceType is string && data.sourceType in ['pemetaan-atp', 'tp-docs', 'gabungan']
+        && data.sourceMappingId is string && data.sourceMappingId.size() <= 128
+        && data.sourceTpIds is list && data.sourceTpIds.size() <= 30 && (data.sourceTpIds.size() == 0 || data.sourceTpIds[0] is string)
+        && data.namaGuru is string && data.namaGuru.size() >= 2 && data.namaGuru.size() <= 120
+        && data.nipGuru is string && data.nipGuru.size() <= 40
+        && data.satuanPendidikan is string && data.satuanPendidikan.size() >= 2 && data.satuanPendidikan.size() <= 160
+        && data.tahunPelajaran is string && data.tahunPelajaran.size() >= 4 && data.tahunPelajaran.size() <= 30
+        && data.jenjang is string && isValidJenjang(data.jenjang)
+        && data.faseUtama is string && isValidFase(data.faseUtama)
+        && data.mataPelajaran is string && data.mataPelajaran.size() >= 1 && data.mataPelajaran.size() <= 120
+        && data.kelasRombel is string && data.kelasRombel.size() <= 80
+        && data.jpPerMinggu is number && data.jpPerMinggu >= 1 && data.jpPerMinggu <= 40
+        && data.targetMuridRingkasan is string && data.targetMuridRingkasan.size() <= 400
+        && data.pekanEfektifSem1 is list && data.pekanEfektifSem1.size() >= 1 && data.pekanEfektifSem1.size() <= 8 && data.pekanEfektifSem1[0] is map
+        && data.pekanEfektifSem2 is list && data.pekanEfektifSem2.size() >= 1 && data.pekanEfektifSem2.size() <= 8 && data.pekanEfektifSem2[0] is map
+        && data.rows is list && data.rows.size() >= 1 && data.rows.size() <= 40 && data.rows[0] is map
+        && data.totalJpSem1 is number && data.totalJpSem1 >= 0 && data.totalJpSem1 <= 1000
+        && data.totalJpSem2 is number && data.totalJpSem2 >= 0 && data.totalJpSem2 <= 1000
+        && data.totalJpTahun is number && data.totalJpTahun >= 0 && data.totalJpTahun <= 2000
+        && data.catatanProgram is string && data.catatanProgram.size() <= 2000
+        && data.status is string && data.status in ['draf', 'final']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ==================== COLLECTION MATCH RULES ====================
 
     // 1. Admin-Managed Teacher Access
@@ -715,6 +759,48 @@ service cloud.firestore {
 
       allow delete: if isVerifiedUser()
         && isValidId(recordId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+    }
+
+    // 9. Program Tahunan (Prota) & Program Semester (Promes)
+    match /protaPromesDocs/{docId} {
+      allow get: if isVerifiedUser()
+        && isValidId(docId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidProtaPromesDoc(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher();
+
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidProtaPromesDoc(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'judul', 'sourceType', 'sourceMappingId', 'sourceTpIds',
+          'namaGuru', 'nipGuru', 'satuanPendidikan', 'tahunPelajaran', 'jenjang',
+          'faseUtama', 'mataPelajaran', 'kelasRombel', 'jpPerMinggu',
+          'targetMuridRingkasan', 'pekanEfektifSem1', 'pekanEfektifSem2',
+          'rows', 'totalJpSem1', 'totalJpSem2', 'totalJpTahun',
+          'catatanProgram', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(docId)
         && (existing().ownerId == request.auth.uid || isAdmin())
         && isAuthorizedTeacher();
     }
