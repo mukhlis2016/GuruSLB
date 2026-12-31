@@ -228,6 +228,44 @@
         "rows", "totalJpSem1", "totalJpSem2", "totalJpTahun",
         "catatanProgram", "status", "createdAt", "updatedAt"
       ]
+    },
+    "PpiDocument": {
+      "title": "PpiDocument",
+      "description": "Dokumen resmi Program Pembelajaran Individual (PPI) per murid PDBK mencakup profil fungsional, Tim MDT, tujuan jangka panjang & pendek, akomodasi, serta evaluasi berkala.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "judul": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "nomorDokumen": { "type": "string", "maxLength": 80 },
+        "tahunPelajaran": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "semester": { "type": "string", "enum": ["Semester 1 (Ganjil)", "Semester 2 (Genap)", "1 Tahun Pelajaran"] },
+        "periodePelaksanaan": { "type": "string", "maxLength": 120 },
+        "satuanPendidikan": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "namaGuru": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nipGuru": { "type": "string", "maxLength": 40 },
+        "namaOrangTua": { "type": "string", "maxLength": 120 },
+        "studentSnapshot": { "type": "object" },
+        "baselineFungsional": { "type": "object" },
+        "ringkasanKekuatanUtama": { "type": "string", "maxLength": 2000 },
+        "ringkasanKebutuhanPrioritas": { "type": "string", "maxLength": 2000 },
+        "timMdt": { "type": "array" },
+        "programItems": { "type": "array" },
+        "akomodasiLayanan": { "type": "object" },
+        "evaluasiBerkala": { "type": "array" },
+        "catatanKesepakatan": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["draf", "aktif", "selesai"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "studentId", "judul", "nomorDokumen", "tahunPelajaran",
+        "semester", "periodePelaksanaan", "satuanPendidikan", "namaGuru",
+        "nipGuru", "namaOrangTua", "studentSnapshot", "baselineFungsional",
+        "ringkasanKekuatanUtama", "ringkasanKebutuhanPrioritas", "timMdt",
+        "programItems", "akomodasiLayanan", "evaluasiBerkala",
+        "catatanKesepakatan", "status", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -266,6 +304,10 @@
     "/protaPromesDocs/{docId}": {
       "schema": { "$ref": "#/entities/ProtaPromesDoc" },
       "description": "Dokumen Program Tahunan (Prota) dan Program Semester (Promes) berbasis CP, TP, dan ATP."
+    },
+    "/ppiDocs/{docId}": {
+      "schema": { "$ref": "#/entities/PpiDocument" },
+      "description": "Dokumen resmi Program Pembelajaran Individual (PPI) per murid PDBK."
     }
   }
 }

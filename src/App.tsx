@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CalendarRange,
   ClipboardCheck,
+  FileBadge2,
   FileSpreadsheet,
   FileText,
   Home,
@@ -28,6 +29,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelpDeskFloat } from './components/HelpDeskFloat';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PemetaanCpTpAtpModule } from './components/PemetaanCpTpAtpModule';
+import { PpiModule } from './components/PpiModule';
 import { ProtaPromesModule } from './components/ProtaPromesModule';
 import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallPrompt';
 import { RppModule } from './components/RppModule';
@@ -50,6 +52,7 @@ import {
   listAttendanceRecordsPage,
   listCpTpAtpMappingsPage,
   listPendingTeacherCandidates,
+  listPpiDocsPage,
   listProtaPromesDocsPage,
   listRppDocsPage,
   listStudentsPage,
@@ -63,6 +66,7 @@ import {
   AssessmentRecord,
   AttendanceRecord,
   CpTpAtpMappingDoc,
+  PpiDocument,
   ProtaPromesDoc,
   RppDocument,
   Student,
@@ -130,6 +134,14 @@ function MainApp() {
   const [protaPromesLoadedOnce, setProtaPromesLoadedOnce] = useState(false);
   const [loadingInitialProtaPromes, setLoadingInitialProtaPromes] = useState(false);
   const [loadingMoreProtaPromes, setLoadingMoreProtaPromes] = useState(false);
+
+  // Lazy-loaded Official Dokumen PPI (Program Pembelajaran Individual)
+  const [ppiDocs, setPpiDocs] = useState<PpiDocument[]>([]);
+  const [ppiCursor, setPpiCursor] = useState<FirestoreCursor>(null);
+  const [ppiHasMore, setPpiHasMore] = useState(false);
+  const [ppiLoadedOnce, setPpiLoadedOnce] = useState(false);
+  const [loadingInitialPpi, setLoadingInitialPpi] = useState(false);
+  const [loadingMorePpi, setLoadingMorePpi] = useState(false);
 
   // Admin Teacher Access (lazy-loaded paginated list + lightweight pending queue)
   const [pendingCandidates, setPendingCandidates] = useState<TeacherAccess[]>([]);
@@ -422,6 +434,48 @@ function MainApp() {
     }
   }, [user, effectiveViewAll, protaPromesHasMore, loadingMoreProtaPromes, protaPromesCursor]);
 
+  const refreshPpiDocs = useCallback(
+    async (uidOverride?: string, viewAllOverride?: boolean) => {
+      const targetUid = uidOverride ?? user?.uid;
+      if (!targetUid) return;
+      const targetViewAll = viewAllOverride ?? effectiveViewAll;
+      setLoadingInitialPpi(true);
+      try {
+        const res = await listPpiDocsPage(targetUid, targetViewAll, null, DEFAULT_PAGE_SIZE);
+        setPpiDocs(res.items);
+        setPpiCursor(res.lastDoc);
+        setPpiHasMore(res.hasMore);
+        setPpiLoadedOnce(true);
+      } catch (err) {
+        console.error('Error loading Dokumen PPI:', err);
+      } finally {
+        setLoadingInitialPpi(false);
+      }
+    },
+    [user, effectiveViewAll]
+  );
+
+  const handleLoadMorePpi = useCallback(async () => {
+    if (!user || !ppiHasMore || loadingMorePpi || !ppiCursor) return;
+    setLoadingMorePpi(true);
+    try {
+      const next = await listPpiDocsPage(
+        user.uid,
+        effectiveViewAll,
+        ppiCursor,
+        DEFAULT_PAGE_SIZE
+      );
+      setPpiDocs((prev) => {
+        const ids = new Set(prev.map((x) => x.id));
+        return [...prev, ...next.items.filter((x) => !ids.has(x.id))];
+      });
+      setPpiCursor(next.lastDoc);
+      setPpiHasMore(next.hasMore);
+    } finally {
+      setLoadingMorePpi(false);
+    }
+  }, [user, effectiveViewAll, ppiHasMore, loadingMorePpi, ppiCursor]);
+
   const verifyUserAccess = useCallback(
     async (firebaseUser: User | null) => {
       if (!firebaseUser) {
@@ -440,6 +494,10 @@ function MainApp() {
         setProtaPromesCursor(null);
         setProtaPromesHasMore(false);
         setProtaPromesLoadedOnce(false);
+        setPpiDocs([]);
+        setPpiCursor(null);
+        setPpiHasMore(false);
+        setPpiLoadedOnce(false);
         setGateStatus('signed_out');
         setAccessDeniedReason(null);
         setAuthLoading(false);
@@ -579,6 +637,27 @@ function MainApp() {
     refreshProtaPromesDocs,
   ]);
 
+  // Lazy-load paginated ppiDocs ONLY when user opens Dokumen PPI tab
+  useEffect(() => {
+    if (
+      user &&
+      gateStatus === 'authorized' &&
+      activeSection === 'dokumen-ppi' &&
+      !ppiLoadedOnce &&
+      !loadingInitialPpi
+    ) {
+      refreshPpiDocs(user.uid, effectiveViewAll);
+    }
+  }, [
+    user,
+    gateStatus,
+    activeSection,
+    ppiLoadedOnce,
+    loadingInitialPpi,
+    effectiveViewAll,
+    refreshPpiDocs,
+  ]);
+
   const handleToggleAdminScope = async (nextScope: 'mine' | 'all') => {
     if (!user || !isAdmin || nextScope === adminScope) return;
     setAdminScope(nextScope);
@@ -589,6 +668,9 @@ function MainApp() {
     }
     if (protaPromesLoadedOnce) {
       await refreshProtaPromesDocs(user.uid, nextViewAll);
+    }
+    if (ppiLoadedOnce) {
+      await refreshPpiDocs(user.uid, nextViewAll);
     }
   };
 
@@ -688,31 +770,59 @@ function MainApp() {
 
   const teacherJenjangLabel = teacherProfile?.jenjang || accessRecord?.jenjang || '';
 
-  const navItems: {
-    id: NavSection;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    adminOnly?: boolean;
+  const navGroups: {
+    title: string;
+    items: {
+      id: NavSection;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      adminOnly?: boolean;
+    }[];
   }[] = [
-    { id: 'beranda', label: 'Beranda', icon: Home },
-    { id: 'murid', label: 'Asesmen Fungsional', icon: Users },
-    { id: 'daftar-hadir', label: 'Daftar Hadir Murid', icon: CalendarCheck },
-    { id: 'cp-tp', label: 'CP 2025 & Rumus TP', icon: BookOpen },
-    { id: 'pemetaan-atp', label: 'Pemetaan CP, TP & ATP', icon: FileSpreadsheet },
-    { id: 'prota-promes', label: 'Prota & Promes', icon: CalendarRange },
-    { id: 'rpp', label: 'Perencanaan Pembelajaran', icon: FileText },
-    { id: 'asesmen', label: 'Asesmen Formatif–Sumatif', icon: ClipboardCheck },
-    { id: 'refleksi', label: 'Lembar Refleksi', icon: MessageSquareHeart },
     {
-      id: 'laporan-perkembangan',
-      label: 'Laporan Asesmen Perkembangan',
-      icon: LineChart,
+      title: 'Utama',
+      items: [{ id: 'beranda', label: 'Beranda', icon: Home }],
     },
-    { id: 'profil', label: 'Profil Guru', icon: UserCircle2 },
-    { id: 'admin', label: 'Akses Guru (Admin)', icon: ShieldCheck, adminOnly: true },
+    {
+      title: 'Murid & Layanan PPI',
+      items: [
+        { id: 'murid', label: 'Asesmen Fungsional', icon: Users },
+        { id: 'dokumen-ppi', label: 'Dokumen PPI', icon: FileBadge2 },
+        { id: 'daftar-hadir', label: 'Daftar Hadir Murid', icon: CalendarCheck },
+      ],
+    },
+    {
+      title: 'Perangkat Kurikulum',
+      items: [
+        { id: 'cp-tp', label: 'CP 2025 & Rumus TP', icon: BookOpen },
+        { id: 'pemetaan-atp', label: 'Pemetaan CP, TP & ATP', icon: FileSpreadsheet },
+        { id: 'prota-promes', label: 'Prota & Promes', icon: CalendarRange },
+        { id: 'rpp', label: 'Perencanaan Pembelajaran', icon: FileText },
+      ],
+    },
+    {
+      title: 'Evaluasi & Laporan',
+      items: [
+        { id: 'asesmen', label: 'Asesmen Formatif–Sumatif', icon: ClipboardCheck },
+        { id: 'refleksi', label: 'Lembar Refleksi', icon: MessageSquareHeart },
+        { id: 'laporan-perkembangan', label: 'Laporan Perkembangan', icon: LineChart },
+      ],
+    },
+    {
+      title: 'Pengaturan',
+      items: [
+        { id: 'profil', label: 'Profil Guru', icon: UserCircle2 },
+        { id: 'admin', label: 'Akses Guru (Admin)', icon: ShieldCheck, adminOnly: true },
+      ],
+    },
   ];
 
-  const visibleNav = navItems.filter((item) => !item.adminOnly || isAdmin);
+  const visibleNavGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.adminOnly || isAdmin),
+    }))
+    .filter((group) => group.items.length > 0);
   const pendingCandidateCount = pendingCandidates.length;
 
   return (
@@ -786,49 +896,58 @@ function MainApp() {
       <div className="flex-1 max-w-[1400px] w-full mx-auto flex">
         {/* Sidebar Navigation (Desktop & Mobile Drawer) */}
         <aside
-          className={`no-print fixed lg:static inset-y-0 left-0 z-20 w-64 bg-white lg:bg-transparent border-r border-[#DCE2DE] lg:border-r-0 pt-20 lg:pt-6 pb-8 px-4 transform transition-transform lg:transform-none shrink-0 ${
+          className={`no-print fixed lg:static inset-y-0 left-0 z-20 w-72 lg:w-64 bg-white lg:bg-transparent border-r border-[#DCE2DE] lg:border-r-0 pt-20 lg:pt-5 pb-8 px-3.5 overflow-y-auto overscroll-contain lg:overflow-visible transform transition-transform lg:transform-none shrink-0 ${
             mobileNavOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full lg:translate-x-0'
           }`}
         >
-          <nav className="space-y-1 sticky top-22">
-            {visibleNav.map((item) => {
-              const Icon = item.icon;
-              const active = activeSection === item.id;
-              const showPendingCount = item.id === 'admin' && pendingCandidateCount > 0;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveSection(item.id);
-                    setMobileNavOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#0F6E56] text-white'
-                      : 'text-[#364741] hover:bg-white hover:text-[#0F6E56]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="flex-1 text-left leading-snug">{item.label}</span>
-                  {showPendingCount && (
-                    <span
-                      className={`text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
-                        active
-                          ? 'bg-white/20 text-white'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {pendingCandidateCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          <nav className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto lg:pr-1">
+            {visibleNavGroups.map((group) => (
+              <div key={group.title} className="space-y-1">
+                <p className="px-3 text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#73847D]">
+                  {group.title}
+                </p>
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeSection === item.id;
+                    const showPendingCount = item.id === 'admin' && pendingCandidateCount > 0;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveSection(item.id);
+                          setMobileNavOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0F6E56] text-white shadow-xs'
+                            : 'text-[#364741] hover:bg-white hover:text-[#0F6E56]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="flex-1 text-left leading-snug">{item.label}</span>
+                        {showPendingCount && (
+                          <span
+                            className={`text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
+                              active
+                                ? 'bg-white/20 text-white'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {pendingCandidateCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
 
             {/* Admin Read-Quota Scope Switcher */}
             {isAdmin && (
-              <div className="mt-5 p-3 rounded-xl bg-white border border-[#DCE2DE] space-y-2">
+              <div className="mt-4 p-3 rounded-xl bg-white border border-[#DCE2DE] space-y-2">
                 <p className="text-[11px] font-semibold text-[#3C4D47]">
                   Cakupan Data Admin
                 </p>
@@ -864,7 +983,7 @@ function MainApp() {
               </div>
             )}
 
-            <div className="mt-6 pt-5 border-t border-[#E2E8E5] px-3 text-[11px] text-[#64756F] space-y-1 leading-relaxed">
+            <div className="mt-4 pt-4 border-t border-[#E2E8E5] px-3 text-[11px] text-[#64756F] space-y-1 leading-relaxed">
               <p className="font-semibold text-[#3C4D47]">Landasan Regulasi:</p>
               <p>Permendikdasmen No. 13/2025</p>
               <p>Kepka BSKAP 046/H/KR/2025</p>
@@ -965,6 +1084,25 @@ function MainApp() {
                   loadingMore={loadingMoreProtaPromes}
                   onLoadMore={handleLoadMoreProtaPromes}
                   onRefresh={() => refreshProtaPromesDocs(user.uid, effectiveViewAll)}
+                  onNavigate={setActiveSection}
+                />
+              )}
+
+              {activeSection === 'dokumen-ppi' && (
+                <PpiModule
+                  uid={user.uid}
+                  isAdmin={isAdmin}
+                  teacherName={teacherDisplayName}
+                  teacherProfile={teacherProfile}
+                  students={students}
+                  tpDocs={tpDocs}
+                  records={assessmentRecords}
+                  ppiDocs={ppiDocs}
+                  loadingInitial={loadingInitialPpi}
+                  hasMore={ppiHasMore}
+                  loadingMore={loadingMorePpi}
+                  onLoadMore={handleLoadMorePpi}
+                  onRefresh={() => refreshPpiDocs(user.uid, effectiveViewAll)}
                   onNavigate={setActiveSection}
                 />
               )}

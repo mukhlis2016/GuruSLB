@@ -23,6 +23,7 @@ export type NavSection =
   | 'cp-tp'
   | 'pemetaan-atp'
   | 'prota-promes'
+  | 'dokumen-ppi'
   | 'rpp'
   | 'asesmen'
   | 'refleksi'
@@ -65,31 +66,31 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
     },
     {
       no: '02',
-      title: 'CP Diksus 2025 → TP',
-      desc: 'Pilih CP resmi sistem (lintas fase didukung) lalu turunkan menjadi TP & ATP adaptif.',
-      section: 'cp-tp',
-      cta: tpDocs.length > 0 ? `${tpDocs.length} Paket TP` : 'Rumuskan TP',
+      title: 'Dokumen PPI (Program Pembelajaran Individual)',
+      desc: 'Susun dokumen PPI resmi per murid dari hasil asesmen fungsional, Tim MDT, hingga pengesahan 3 pihak.',
+      section: 'dokumen-ppi',
+      cta: 'Buka Dokumen PPI',
     },
     {
       no: '03',
+      title: 'CP Diksus 2025, Pemetaan ATP & Prota–Promes',
+      desc: 'Turunkan CP resmi menjadi TP/ATP lalu susun Program Tahunan & Program Semester siap unduh Word.',
+      section: 'prota-promes',
+      cta: tpDocs.length > 0 ? `${tpDocs.length} Paket TP` : 'Susun Prota–Promes',
+    },
+    {
+      no: '04',
       title: 'Perencanaan Pembelajaran & Gambar Nyata',
       desc: 'Susun Perencanaan Pembelajaran berbasis PPI dengan foto benda nyata konkret dan rubrik KKTP lengkap.',
       section: 'rpp',
       cta: rppDocs.length > 0 ? `${rppDocs.length} Dokumen` : 'Susun Perencanaan',
     },
     {
-      no: '04',
-      title: 'Asesmen Formatif & Sumatif',
-      desc: 'Catat skala respon Analisis Tugas PPI (Bf–+) dan ketuntasan interval nilai KKTP.',
+      no: '05',
+      title: 'Asesmen Formatif–Sumatif & Refleksi',
+      desc: 'Catat skala respon Analisis Tugas PPI (Bf–+), ketuntasan KKTP, serta refleksi guru, murid & orang tua.',
       section: 'asesmen',
       cta: records.length > 0 ? `${records.length} Rekaman` : 'Catat Asesmen',
-    },
-    {
-      no: '05',
-      title: 'Lembar Refleksi',
-      desc: 'Isi refleksi guru (7 butir), refleksi visual murid, dan catatan kolaborasi orang tua.',
-      section: 'refleksi',
-      cta: 'Buka Refleksi',
     },
   ];
 
@@ -139,6 +140,13 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
           >
             Prota &amp; Promes
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('dokumen-ppi')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
+          >
+            Dokumen PPI
           </button>
         </div>
       </div>

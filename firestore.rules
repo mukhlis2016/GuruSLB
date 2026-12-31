@@ -385,6 +385,48 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPpiDoc(data) {
+      return data.keys().hasAll([
+          'ownerId', 'studentId', 'judul', 'nomorDokumen', 'tahunPelajaran',
+          'semester', 'periodePelaksanaan', 'satuanPendidikan', 'namaGuru',
+          'nipGuru', 'namaOrangTua', 'studentSnapshot', 'baselineFungsional',
+          'ringkasanKekuatanUtama', 'ringkasanKebutuhanPrioritas', 'timMdt',
+          'programItems', 'akomodasiLayanan', 'evaluasiBerkala',
+          'catatanKesepakatan', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'studentId', 'judul', 'nomorDokumen', 'tahunPelajaran',
+          'semester', 'periodePelaksanaan', 'satuanPendidikan', 'namaGuru',
+          'nipGuru', 'namaOrangTua', 'studentSnapshot', 'baselineFungsional',
+          'ringkasanKekuatanUtama', 'ringkasanKebutuhanPrioritas', 'timMdt',
+          'programItems', 'akomodasiLayanan', 'evaluasiBerkala',
+          'catatanKesepakatan', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.studentId is string && data.studentId.size() <= 128
+        && data.judul is string && data.judul.size() >= 3 && data.judul.size() <= 240
+        && data.nomorDokumen is string && data.nomorDokumen.size() <= 80
+        && data.tahunPelajaran is string && data.tahunPelajaran.size() >= 4 && data.tahunPelajaran.size() <= 30
+        && data.semester is string && data.semester in ['Semester 1 (Ganjil)', 'Semester 2 (Genap)', '1 Tahun Pelajaran']
+        && data.periodePelaksanaan is string && data.periodePelaksanaan.size() <= 120
+        && data.satuanPendidikan is string && data.satuanPendidikan.size() >= 2 && data.satuanPendidikan.size() <= 160
+        && data.namaGuru is string && data.namaGuru.size() >= 2 && data.namaGuru.size() <= 120
+        && data.nipGuru is string && data.nipGuru.size() <= 40
+        && data.namaOrangTua is string && data.namaOrangTua.size() <= 120
+        && data.studentSnapshot is map && data.studentSnapshot.keys().size() <= 20
+        && data.baselineFungsional is map && data.baselineFungsional.keys().size() <= 10
+        && data.ringkasanKekuatanUtama is string && data.ringkasanKekuatanUtama.size() <= 2000
+        && data.ringkasanKebutuhanPrioritas is string && data.ringkasanKebutuhanPrioritas.size() <= 2000
+        && data.timMdt is list && data.timMdt.size() >= 1 && data.timMdt.size() <= 15 && data.timMdt[0] is map
+        && data.programItems is list && data.programItems.size() >= 1 && data.programItems.size() <= 30 && data.programItems[0] is map
+        && data.akomodasiLayanan is map && data.akomodasiLayanan.keys().size() <= 10
+        && data.evaluasiBerkala is list && data.evaluasiBerkala.size() <= 12 && (data.evaluasiBerkala.size() == 0 || data.evaluasiBerkala[0] is map)
+        && data.catatanKesepakatan is string && data.catatanKesepakatan.size() <= 2000
+        && data.status is string && data.status in ['draf', 'aktif', 'selesai']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ==================== COLLECTION MATCH RULES ====================
 
     // 1. Admin-Managed Teacher Access
@@ -797,6 +839,48 @@ service cloud.firestore {
           'targetMuridRingkasan', 'pekanEfektifSem1', 'pekanEfektifSem2',
           'rows', 'totalJpSem1', 'totalJpSem2', 'totalJpTahun',
           'catatanProgram', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(docId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+    }
+
+    // 10. Official Individualized Education Program Documents (Dokumen PPI)
+    match /ppiDocs/{docId} {
+      allow get: if isVerifiedUser()
+        && isValidId(docId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isAuthorizedTeacher();
+
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidPpiDoc(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher();
+
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidPpiDoc(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAuthorizedTeacher()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'studentId', 'judul', 'nomorDokumen', 'tahunPelajaran',
+          'semester', 'periodePelaksanaan', 'satuanPendidikan', 'namaGuru',
+          'nipGuru', 'namaOrangTua', 'studentSnapshot', 'baselineFungsional',
+          'ringkasanKekuatanUtama', 'ringkasanKebutuhanPrioritas', 'timMdt',
+          'programItems', 'akomodasiLayanan', 'evaluasiBerkala',
+          'catatanKesepakatan', 'status', 'updatedAt'
         ]);
 
       allow delete: if isVerifiedUser()

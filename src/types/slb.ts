@@ -545,3 +545,89 @@ export interface ProtaPromesDoc {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export interface PpiTeamMember {
+  id: string;
+  nama: string;
+  peran: string;
+  tanggungJawab: string;
+}
+
+export interface PpiProgramItem {
+  id: string;
+  bidang: string;
+  tujuanJangkaPanjang: string;
+  tujuanJangkaPendek: string;
+  materiAktivitas: string;
+  strategiAkomodasi: string;
+  mediaAlatBantu: string;
+  kriteriaKeberhasilan: string;
+  pelaksana: string;
+  waktuPelaksanaan: string;
+}
+
+export interface PpiEvaluationItem {
+  id: string;
+  tanggal: string;
+  aspekDievaluasi: string;
+  kondisiAwal: string;
+  capaianSaatIni: string;
+  skalaRespon: PpiScaleCode;
+  keputusan: 'Lanjutkan Program' | 'Modifikasi Strategi' | 'Tingkatkan Target';
+  catatanTindakLanjut: string;
+}
+
+export interface PpiDocument {
+  id: string;
+  ownerId: string;
+  studentId: string;
+  judul: string;
+  nomorDokumen: string;
+  tahunPelajaran: string;
+  semester: 'Semester 1 (Ganjil)' | 'Semester 2 (Genap)' | '1 Tahun Pelajaran';
+  periodePelaksanaan: string;
+  satuanPendidikan: string;
+  namaGuru: string;
+  nipGuru: string;
+  namaOrangTua: string;
+  studentSnapshot: {
+    namaLengkap: string;
+    nisn: string;
+    jenjang: JenjangSLB;
+    kelas: string;
+    usiaKronologis: number;
+    usiaMental: string;
+    faseRekomendasi: FaseDiksus;
+    hambatanUtama: string;
+    hambatanPenyerta: string;
+    programKhusus: string;
+    gayaBelajar: string;
+    minatAnak: string;
+  };
+  baselineFungsional: {
+    akademik: AspekFungsional;
+    komunikasi: AspekFungsional;
+    sikapBelajar: AspekFungsional;
+    sosialEmosional: AspekFungsional;
+    motorik: AspekFungsional;
+    sensorik: AspekFungsional;
+    binaDiri: AspekFungsional;
+  };
+  ringkasanKekuatanUtama: string;
+  ringkasanKebutuhanPrioritas: string;
+  timMdt: PpiTeamMember[];
+  programItems: PpiProgramItem[];
+  akomodasiLayanan: {
+    settingLayanan: string;
+    modifikasiKurikulum: string;
+    strategiPembelajaran: string;
+    mediaAlatAsistif: string;
+    dukunganOrangTuaRumah: string;
+  };
+  evaluasiBerkala: PpiEvaluationItem[];
+  catatanKesepakatan: string;
+  status: 'draf' | 'aktif' | 'selesai';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+

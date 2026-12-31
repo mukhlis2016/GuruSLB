@@ -26,6 +26,7 @@ import {
   AssessmentRecord,
   AttendanceRecord,
   CpTpAtpMappingDoc,
+  PpiDocument,
   ProtaPromesDoc,
   RppDocument,
   Student,
@@ -1136,4 +1137,224 @@ export async function deleteProtaPromesDoc(docId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// ==================== DOKUMEN RESMI PPI (PROGRAM PEMBELAJARAN INDIVIDUAL) ====================
+function sanitizeAspek(aspek?: { kekuatan?: string; kelemahan?: string; kebutuhan?: string }) {
+  return {
+    kekuatan: String(aspek?.kekuatan || '-').trim().slice(0, 600),
+    kelemahan: String(aspek?.kelemahan || '-').trim().slice(0, 600),
+    kebutuhan: String(aspek?.kebutuhan || '-').trim().slice(0, 600),
+  };
+}
+
+function sanitizePpiPayload(
+  payload: Omit<PpiDocument, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+) {
+  const validSemesters = ['Semester 1 (Ganjil)', 'Semester 2 (Genap)', '1 Tahun Pelajaran'] as const;
+  const safeSemester = validSemesters.includes(payload.semester)
+    ? payload.semester
+    : 'Semester 1 (Ganjil)';
+
+  const validStatuses = ['draf', 'aktif', 'selesai'] as const;
+  const safeStatus = validStatuses.includes(payload.status) ? payload.status : 'aktif';
+
+  const safeTeam = (Array.isArray(payload.timMdt) ? payload.timMdt : [])
+    .slice(0, 15)
+    .map((m, idx) => ({
+      id: String(m.id || `mdt_${idx + 1}`).slice(0, 60),
+      nama: String(m.nama || '-').trim().slice(0, 120),
+      peran: String(m.peran || 'Anggota Tim').trim().slice(0, 100),
+      tanggungJawab: String(m.tanggungJawab || '-').trim().slice(0, 400),
+    }));
+
+  if (safeTeam.length === 0) {
+    safeTeam.push({
+      id: 'mdt_1',
+      nama: String(payload.namaGuru || 'Guru SLB').trim().slice(0, 120),
+      peran: 'Guru Kelas / Koordinator PPI',
+      tanggungJawab: 'Menyusun, melaksanakan, dan mengevaluasi pelaksanaan PPI di kelas.',
+    });
+  }
+
+  const safePrograms = (Array.isArray(payload.programItems) ? payload.programItems : [])
+    .slice(0, 30)
+    .map((p, idx) => ({
+      id: String(p.id || `ppi_prog_${idx + 1}`).slice(0, 60),
+      bidang: String(p.bidang || 'Program Khusus / Akademik').trim().slice(0, 120),
+      tujuanJangkaPanjang: String(p.tujuanJangkaPanjang || '-').trim().slice(0, 800),
+      tujuanJangkaPendek: String(p.tujuanJangkaPendek || '-').trim().slice(0, 800),
+      materiAktivitas: String(p.materiAktivitas || '-').trim().slice(0, 800),
+      strategiAkomodasi: String(p.strategiAkomodasi || '-').trim().slice(0, 800),
+      mediaAlatBantu: String(p.mediaAlatBantu || '-').trim().slice(0, 400),
+      kriteriaKeberhasilan: String(p.kriteriaKeberhasilan || '-').trim().slice(0, 500),
+      pelaksana: String(p.pelaksana || payload.namaGuru || 'Guru SLB').trim().slice(0, 160),
+      waktuPelaksanaan: String(p.waktuPelaksanaan || '1 Semester').trim().slice(0, 120),
+    }));
+
+  if (safePrograms.length === 0) {
+    safePrograms.push({
+      id: 'ppi_prog_1',
+      bidang: 'Kemandirian & Komunikasi Fungsional',
+      tujuanJangkaPanjang: 'Murid mampu melakukan aktivitas belajar dan bina diri dasar secara lebih mandiri.',
+      tujuanJangkaPendek: 'Murid mampu mengikuti instruksi sederhana 1–2 tahap dengan bantuan visual.',
+      materiAktivitas: 'Latihan terstruktur harian berbasis benda nyata.',
+      strategiAkomodasi: 'Prompting bertahap (fisik ke verbal) dan penguatan positif langsung.',
+      mediaAlatBantu: 'Kartu gambar konkret & benda nyata sekitar.',
+      kriteriaKeberhasilan: 'Mencapai minimal skala P (Prompt ringan) hingga + (Mandiri) pada 3 kali observasi.',
+      pelaksana: String(payload.namaGuru || 'Guru SLB').trim().slice(0, 120),
+      waktuPelaksanaan: '1 Semester',
+    });
+  }
+
+  const validScales = ['Bf', 'Bv', 'D', 'P', '+/-', '+'] as const;
+  const validKeputusan = ['Lanjutkan Program', 'Modifikasi Strategi', 'Tingkatkan Target'] as const;
+
+  const safeEvaluations = (Array.isArray(payload.evaluasiBerkala) ? payload.evaluasiBerkala : [])
+    .slice(0, 12)
+    .map((ev, idx) => ({
+      id: String(ev.id || `ppi_ev_${idx + 1}`).slice(0, 60),
+      tanggal: String(ev.tanggal || '').trim().slice(0, 30),
+      aspekDievaluasi: String(ev.aspekDievaluasi || '-').trim().slice(0, 200),
+      kondisiAwal: String(ev.kondisiAwal || '-').trim().slice(0, 600),
+      capaianSaatIni: String(ev.capaianSaatIni || '-').trim().slice(0, 600),
+      skalaRespon: validScales.includes(ev.skalaRespon) ? ev.skalaRespon : 'P',
+      keputusan: validKeputusan.includes(ev.keputusan) ? ev.keputusan : 'Lanjutkan Program',
+      catatanTindakLanjut: String(ev.catatanTindakLanjut || '-').trim().slice(0, 600),
+    }));
+
+  const snap = payload.studentSnapshot || ({} as PpiDocument['studentSnapshot']);
+  const safeTitle = String(payload.judul || `Dokumen PPI — ${snap.namaLengkap || 'Murid SLB'}`).trim();
+  const safeGuru = String(payload.namaGuru || 'Guru SLB').trim();
+  const safeSchool = String(payload.satuanPendidikan || 'SLB Negeri').trim();
+  const safeYear = String(payload.tahunPelajaran || '2026/2027').trim();
+
+  return {
+    studentId: String(payload.studentId || '').trim().slice(0, 128),
+    judul: (safeTitle.length >= 3 ? safeTitle : 'Dokumen PPI Peserta Didik').slice(0, 240),
+    nomorDokumen: String(payload.nomorDokumen || '').trim().slice(0, 80),
+    tahunPelajaran: (safeYear.length >= 4 ? safeYear : '2026/2027').slice(0, 30),
+    semester: safeSemester,
+    periodePelaksanaan: String(payload.periodePelaksanaan || '').trim().slice(0, 120),
+    satuanPendidikan: (safeSchool.length >= 2 ? safeSchool : 'SLB Negeri').slice(0, 160),
+    namaGuru: (safeGuru.length >= 2 ? safeGuru : 'Guru SLB').slice(0, 120),
+    nipGuru: String(payload.nipGuru || '').trim().slice(0, 40),
+    namaOrangTua: String(payload.namaOrangTua || '').trim().slice(0, 120),
+    studentSnapshot: {
+      namaLengkap: String(snap.namaLengkap || 'Murid SLB').trim().slice(0, 120),
+      nisn: String(snap.nisn || '-').trim().slice(0, 30),
+      jenjang: snap.jenjang || 'SDLB',
+      kelas: String(snap.kelas || '-').trim().slice(0, 40),
+      usiaKronologis: Math.max(3, Math.min(30, Number(snap.usiaKronologis) || 8)),
+      usiaMental: String(snap.usiaMental || '-').trim().slice(0, 60),
+      faseRekomendasi: snap.faseRekomendasi || 'A',
+      hambatanUtama: String(snap.hambatanUtama || '-').trim().slice(0, 100),
+      hambatanPenyerta: String(snap.hambatanPenyerta || '-').trim().slice(0, 200),
+      programKhusus: String(snap.programKhusus || '-').trim().slice(0, 160),
+      gayaBelajar: String(snap.gayaBelajar || '-').trim().slice(0, 160),
+      minatAnak: String(snap.minatAnak || '-').trim().slice(0, 300),
+    },
+    baselineFungsional: {
+      akademik: sanitizeAspek(payload.baselineFungsional?.akademik),
+      komunikasi: sanitizeAspek(payload.baselineFungsional?.komunikasi),
+      sikapBelajar: sanitizeAspek(payload.baselineFungsional?.sikapBelajar),
+      sosialEmosional: sanitizeAspek(payload.baselineFungsional?.sosialEmosional),
+      motorik: sanitizeAspek(payload.baselineFungsional?.motorik),
+      sensorik: sanitizeAspek(payload.baselineFungsional?.sensorik),
+      binaDiri: sanitizeAspek(payload.baselineFungsional?.binaDiri),
+    },
+    ringkasanKekuatanUtama: String(payload.ringkasanKekuatanUtama || '').trim().slice(0, 2000),
+    ringkasanKebutuhanPrioritas: String(payload.ringkasanKebutuhanPrioritas || '').trim().slice(0, 2000),
+    timMdt: safeTeam,
+    programItems: safePrograms,
+    akomodasiLayanan: {
+      settingLayanan: String(payload.akomodasiLayanan?.settingLayanan || '').trim().slice(0, 600),
+      modifikasiKurikulum: String(payload.akomodasiLayanan?.modifikasiKurikulum || '').trim().slice(0, 800),
+      strategiPembelajaran: String(payload.akomodasiLayanan?.strategiPembelajaran || '').trim().slice(0, 800),
+      mediaAlatAsistif: String(payload.akomodasiLayanan?.mediaAlatAsistif || '').trim().slice(0, 800),
+      dukunganOrangTuaRumah: String(payload.akomodasiLayanan?.dukunganOrangTuaRumah || '').trim().slice(0, 1000),
+    },
+    evaluasiBerkala: safeEvaluations,
+    catatanKesepakatan: String(payload.catatanKesepakatan || '').trim().slice(0, 2000),
+    status: safeStatus,
+  };
+}
+
+export async function listPpiDocsPage(
+  uid: string,
+  viewAllForAdmin: boolean,
+  cursor: FirestoreCursor = null,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<PaginatedResult<PpiDocument>> {
+  const path = 'ppiDocs';
+  try {
+    const constraints = viewAllForAdmin
+      ? cursor
+        ? [startAfter(cursor), limit(pageSize + 1)]
+        : [limit(pageSize + 1)]
+      : cursor
+      ? [where('ownerId', '==', uid), startAfter(cursor), limit(pageSize + 1)]
+      : [where('ownerId', '==', uid), limit(pageSize + 1)];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const items = pageDocs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<PpiDocument, 'id'>),
+    }));
+    return {
+      items,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createPpiDoc(
+  uid: string,
+  payload: Omit<PpiDocument, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<PpiDocument> {
+  const id = makeDocId('ppi');
+  const path = `ppiDocs/${id}`;
+  try {
+    const clean = sanitizePpiPayload(payload);
+    const data = {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'ppiDocs', id), data);
+    return { id, ...data };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updatePpiDoc(
+  docId: string,
+  patch: Omit<PpiDocument, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const path = `ppiDocs/${docId}`;
+  try {
+    const clean = sanitizePpiPayload(patch);
+    await updateDoc(doc(db, 'ppiDocs', docId), {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePpiDoc(docId: string): Promise<void> {
+  const path = `ppiDocs/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'ppiDocs', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 
