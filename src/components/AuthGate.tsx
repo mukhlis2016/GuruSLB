@@ -114,7 +114,15 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     return (
       <div className="min-h-dvh bg-[#F7F8F6] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
-          <div className="w-9 h-9 border-2 border-[#0F6E56] border-t-transparent rounded-full animate-spin mx-auto" />
+          <div className="w-14 h-14 rounded-2xl overflow-hidden shadow-sm ring-1 ring-[#0F6E56]/20 mx-auto">
+            <img
+              src="/logo-sahabat-guru.png"
+              alt="Logo Sahabat Guru SLB"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="w-7 h-7 border-2 border-[#0F6E56] border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="text-sm text-[#4B5B55]">
             {isRedirectSignInPending()
               ? 'Menyelesaikan proses masuk akun Google...'
@@ -385,9 +393,24 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         {/* Left: Editorial Overview */}
         <div className="lg:col-span-7 min-w-0 bg-[#102A24] text-[#F4F7F5] px-5 py-6 sm:px-8 sm:py-8 lg:px-9 xl:px-14 lg:py-6 flex flex-col justify-center">
           <div className="w-full max-w-xl mx-auto lg:mx-0">
-            <p className="text-[11px] uppercase tracking-[0.16em] text-[#8CD3BE] font-semibold mb-2">
-              Pembelajaran Mendalam &amp; PPI
-            </p>
+            <div className="flex items-center gap-3.5 mb-4">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden shadow-md ring-1 ring-white/20 shrink-0">
+                <img
+                  src="/logo-sahabat-guru.png"
+                  alt="Logo Sahabat Guru SLB"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div>
+                <span className="block text-sm sm:text-base font-bold text-white tracking-tight leading-tight">
+                  Sahabat Guru SLB
+                </span>
+                <p className="text-[11px] uppercase tracking-[0.16em] text-[#8CD3BE] font-semibold mt-0.5">
+                  Pembelajaran Mendalam &amp; PPI
+                </p>
+              </div>
+            </div>
             <h1 className="text-2xl sm:text-[26px] lg:text-[28px] xl:text-[34px] font-semibold leading-[1.18] text-white mb-3">
               Sahabat Guru SLB untuk Perencanaan Pembelajaran Adaptif &amp; Mendalam
             </h1>

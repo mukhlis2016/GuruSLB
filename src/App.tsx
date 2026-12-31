@@ -842,10 +842,15 @@ function MainApp() {
             <button
               type="button"
               onClick={() => setActiveSection('beranda')}
-              className="flex items-center gap-2.5 text-left cursor-pointer"
+              className="flex items-center gap-2.5 text-left cursor-pointer group"
             >
-              <div className="w-9 h-9 rounded-lg bg-[#0F6E56] text-white flex items-center justify-center font-editorial font-bold text-base">
-                SG
+              <div className="w-10 h-10 rounded-xl overflow-hidden shadow-xs ring-1 ring-[#0F6E56]/20 shrink-0 transition-transform group-hover:scale-[1.03]">
+                <img
+                  src="/logo-sahabat-guru.png"
+                  alt="Logo Sahabat Guru SLB"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
               </div>
               <div>
                 <span className="block text-sm font-bold text-[#17211E] leading-tight">

@@ -1,32 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Logo Sahabat Guru SLB">
   <defs>
-    <linearGradient id="sgBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#138568" />
-      <stop offset="55%" stop-color="#0F6E56" />
-      <stop offset="100%" stop-color="#0A4C3C" />
+    <linearGradient id="sgEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D6E54" />
+      <stop offset="55%" stop-color="#085943" />
+      <stop offset="100%" stop-color="#044434" />
+    </linearGradient>
+    <linearGradient id="sgLeaf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A5DEC8" />
+      <stop offset="100%" stop-color="#76C2A8" />
+    </linearGradient>
+    <linearGradient id="sgStar" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F6CB5B" />
+      <stop offset="100%" stop-color="#E5AD3B" />
     </linearGradient>
   </defs>
-  <rect x="0" y="0" width="512" height="512" rx="112" ry="112" fill="url(#sgBg)" />
-  <rect x="28" y="28" width="456" height="456" rx="88" ry="88" fill="none" stroke="#8CD3BE" stroke-opacity="0.35" stroke-width="6" />
-  <text
-    x="256"
-    y="300"
-    text-anchor="middle"
-    font-family="Georgia, 'Times New Roman', serif"
-    font-size="224"
-    font-weight="700"
-    letter-spacing="-6"
-    fill="#FFFFFF"
-  >SG</text>
-  <rect x="166" y="346" width="180" height="10" rx="5" fill="#8CD3BE" />
-  <text
-    x="256"
-    y="404"
-    text-anchor="middle"
-    font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-    font-size="40"
-    font-weight="700"
-    letter-spacing="8"
-    fill="#D6F1E8"
-  >SLB</text>
+
+  <!-- Rounded emerald badge -->
+  <rect width="512" height="512" rx="108" fill="url(#sgEmerald)" />
+
+  <!-- Open Book Outer Pages -->
+  <path d="M82 136h18v70l-18-14z" fill="#FFFFFF" />
+  <path d="M412 136h18v56l-18 14z" fill="#FFFFFF" />
+
+  <!-- Open Book Main Wings -->
+  <path d="M112 108c42 7 78 23 102 41l-12 11c-20-14-45-25-72-31v120l-18 22V108z" fill="#FFFFFF" />
+  <path d="M400 108c-42 7-78 23-102 41l12 11c20-14 45-25 72-31v120l18 22V108z" fill="#FFFFFF" />
+
+  <!-- Nurturing Hands Cradling Together -->
+  <path d="M74 188c16 8 24 22 24 44 0 58 28 100 84 121-22-14-38-34-46-54 19 14 40 31 64 51 24 20 40 39 46 58h-20c-8-1-20-5-33-11-76-34-119-88-119-165v-44z" fill="#FFFFFF" />
+  <path d="M438 188c-16 8-24 22-24 44 0 58-28 100-84 121 22-14 38-34 46-54-19 14-40 31-64 51-24 20-40 39-46 58h20c8-1 20-5 33-11 76-34 119-88 119-165v-44z" fill="#FFFFFF" />
+  <!-- Bottom Spine Arc -->
+  <path d="M222 380c10 18 22 26 34 26s24-8 34-26l-16-8c-6 10-12 15-18 15s-12-5-18-15l-16 8z" fill="#FFFFFF" />
+
+  <!-- Mint Sprout & Leaves -->
+  <path d="M250 382v-64c0-18-4-34-12-46 9 4 16 12 18 23 3-14 11-26 22-34-10 17-16 36-16 57v64h-12z" fill="url(#sgLeaf)" />
+  <path d="M248 296c-34-4-56-24-56-56 32 4 54 22 56 56z" fill="url(#sgLeaf)" />
+  <path d="M262 292c4-38 28-64 68-72-2 40-26 68-68 72z" fill="url(#sgLeaf)" />
+
+  <!-- Warm Gold 8-Pointed Guiding Star -->
+  <path d="M256 94l14 48 34-26-14 42 38 9-42 12 20 34-34-18-16 52-16-52-34 18 20-34-42-12 38-9-14-42 34 26 14-48z" fill="url(#sgStar)" />
 </svg>
